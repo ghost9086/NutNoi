@@ -3,17 +3,17 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>com.daofeidao.floatingball</string>
+	<string>com.ghost9086.nutnoi</string>
 	<key>CFBundleName</key>
-	<string>FloatingBall</string>
+	<string>NutNoi</string>
 	<key>CFBundleDisplayName</key>
-	<string>悬浮球</string>
+	<string>NutNoi</string>
 	<key>CFBundleExecutable</key>
 	<string>FloatingBall</string>
 	<key>CFBundleVersion</key>
-	<string>53</string>
+	<string>1</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.52</string>
+	<string>1.0.0</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -21,9 +21,9 @@
 	<key>CFBundleSignature</key>
 	<string>????</string>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>zh_CN</string>
+	<string>vi</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>选一张图片当悬浮球的样子。</string>
+	<string>NutNoi dung anh de lam bieu tuong nut noi.</string>
 	<key>NSPrincipalClass</key>
 	<string>HUDMainApplication</string>
 	<key>MinimumOSVersion</key>
@@ -50,10 +50,10 @@
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>CFBundleURLName</key>
-			<string>com.daofeidao.floatingball</string>
+			<string>com.ghost9086.nutnoi</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>floatingball</string>
+				<string>nutnoi</string>
 			</array>
 		</dict>
 	</array>

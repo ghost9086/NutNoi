@@ -425,6 +425,8 @@ static const CGFloat kMenuMaxHeightGap = 76.0;   // 菜单最多占「屏高 −
     BOOL _idleShrunk;                    // 现在是「闲置」状态吗（变了才动视图）
     NSTimeInterval _lastActivityAt;      // 上一次有人碰球是什么时候
     NSTimeInterval _lastLongPressAt;     // 长按去抖（见 onLongPress:）
+    UILabel *_stateLabel;                // NutNoi: nhãn BẬT / TẮT trên nút
+    BOOL _nutOn;                         // NutNoi: trạng thái công tắc
 }
 
 #pragma mark - 震动
@@ -523,7 +525,7 @@ void FBBallHapticTouchDown(void)
     //    用户改「闲置」开关时 look 不变 → 不会 loadPrefs → idleTick 一直读旧值。
     for (NSString *k in @[@"BallShape", @"BallColor", @"BallSize",
                           @"BallOpacity", @"CustomImage",
-                          @"IdleDim", @"IdleDimSeconds"]) {
+                          @"IdleDim", @"IdleDimSeconds", @"NutNoiOn"]) {
         [look appendFormat:@"%@=%@;", k, onDisk[k] ?: @"-"];
     }
     [look appendFormat:@"img=%.0f/%llu;",
@@ -594,6 +596,7 @@ static void FBChownSettingsToMobile(void);
 {
     NSDictionary *onDisk = [NSDictionary dictionaryWithContentsOfFile:USER_DEFAULTS_PATH];
     _prefs = onDisk ? [onDisk mutableCopy] : [NSMutableDictionary dictionary];
+    _nutOn = [_prefs[@"NutNoiOn"] boolValue];
     if (!_prefs[@"BallSize"])  _prefs[@"BallSize"]  = @(kDefaultBallSize);
 
     // 0.1.15：「关于」页的盲喂开关（验证用，默认关）
@@ -638,7 +641,7 @@ static void FBChownSettingsToMobile(void)
 
     static NSArray<NSString *> *ownedKeys = nil;
     if (!ownedKeys) {
-        ownedKeys = @[@"BallX", @"BallY", @"PendingTab"];
+        ownedKeys = @[@"BallX", @"BallY", @"PendingTab", @"NutNoiOn"];
     }
     for (NSString *k in ownedKeys) {
         id v = _prefs[k];
@@ -744,6 +747,19 @@ static void FBChownSettingsToMobile(void)
                                                           ball, ball)];
     _ball.contentMode = UIViewContentModeScaleAspectFit;
     _ball.userInteractionEnabled = YES;
+    _stateLabel = [[UILabel alloc] initWithFrame:_ball.bounds];
+    _stateLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _stateLabel.textAlignment = NSTextAlignmentCenter;
+    _stateLabel.textColor = [UIColor whiteColor];
+    _stateLabel.font = [UIFont boldSystemFontOfSize:13.0];
+    _stateLabel.userInteractionEnabled = NO;
+    _stateLabel.adjustsFontSizeToFitWidth = YES;
+    _stateLabel.minimumScaleFactor = 0.7;
+    _stateLabel.layer.shadowColor = [UIColor blackColor].CGColor;
+    _stateLabel.layer.shadowOpacity = 0.55;
+    _stateLabel.layer.shadowRadius = 2.0;
+    _stateLabel.layer.shadowOffset = CGSizeZero;
+    [_ball addSubview:_stateLabel];
     // 阴影得自己画：贴图是透明底的，没有背景色可以借
     _ball.layer.shadowColor = [UIColor blackColor].CGColor;
     _ball.layer.shadowOpacity = 0.35;
@@ -1104,9 +1120,11 @@ static void FBChownSettingsToMobile(void)
         return;
     }
 
-    NSString *target = [self gestureTarget:@"GestureTap"];
-    FBLog(@"轻点：绑定=%@", target);
-    [self performGestureTargetKey:target];
+    _nutOn = !_nutOn;
+    _prefs[@"NutNoiOn"] = @(_nutOn);
+    [self savePrefs];
+    [self applyBallStyle];
+    FBLog(@"NutNoi: %@", _nutOn ? @"BẬT" : @"TẮT");
 }
 
 /// 手势（单击 / 双击 / 长按）触发动作时的统一入口。
@@ -1623,7 +1641,7 @@ static void FBChownSettingsToMobile(void)
 - (void)idleTick
 {
     NSNumber *on = _prefs[@"IdleDim"];
-    BOOL enabled = on ? [on boolValue] : YES;        // 没设过 = 开（用户要求的行为）
+    BOOL enabled = NO;   // NutNoi: không tự mờ nút
     if (!enabled) {
         if (_idleShrunk) [self setIdleShrunk:NO];
         return;
@@ -1651,47 +1669,31 @@ static void FBChownSettingsToMobile(void)
 ///                `NO` = 贴图读不出来（多半是另一个进程正在改写它），调用方据此决定要不要重试。
 - (BOOL)applyBallStyle
 {
-    // 贴图由 App 那边按「形状 + 颜色 + 自定义图」画好写到公共路径（见 BallRenderer.swift），
-    // 这里只负责读文件显示 —— 画图代码只有一处，预览和实际不会不一致。
-    BOOL applied = YES;   // 0.1.21
-    UIImage *image = [UIImage imageWithContentsOfFile:BALL_IMAGE_PATH];
-    NSString *source = @"App 画的贴图";
-    if (!image) {
-        // 兜底：App 还没打开过时这个文件还不存在，用包里那张默认小圆点
-        image = [UIImage imageNamed:kDefaultBallStyle];
-        source = @"包里的默认小圆点";
+    // NutNoi: nút tròn xanh = BẬT, đỏ = TẮT, có chữ rõ ràng.
+    if (!_ball) return YES;
+    _fallbackBall = NO;
+    _ball.image = nil;
+    CGFloat side = _ball.bounds.size.width;
+    if (side <= 0.0) side = [self ballSize];
+    _ball.layer.cornerRadius = side / 2.0;
+    _ball.layer.borderWidth = 3.0;
+    _ball.backgroundColor = _nutOn
+        ? [UIColor colorWithRed:0.13 green:0.68 blue:0.30 alpha:0.97]
+        : [UIColor colorWithRed:0.86 green:0.22 blue:0.20 alpha:0.97];
+    _ball.layer.borderColor = (_nutOn ? [UIColor whiteColor]
+                                      : [UIColor colorWithWhite:1.0 alpha:0.75]).CGColor;
+    if (_stateLabel) {
+        _stateLabel.text = _nutOn ? @"BẬT" : @"TẮT";
+        _stateLabel.textColor = [UIColor whiteColor];
+        _stateLabel.font = [UIFont boldSystemFontOfSize:13.0];
     }
-
-    if (image) {
-        _ball.image = image;
-        _ball.backgroundColor = [UIColor clearColor];
-        _ball.layer.borderWidth = 0.0;
-        _fallbackBall = NO;
-        FBLog(@"球贴图=%@（%.0fx%.0f）", source, image.size.width, image.size.height);
-    } else {
-        // 两条路都拿不到图也得有个球，否则「球没出来」和「贴图丢了」分不清
-        _ball.image = nil;
-        _ball.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.55];
-        _ball.layer.borderWidth = 1.0;
-        _ball.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.35].CGColor;
-        _fallbackBall = YES;
-        FBLog(@"⚠️ 没有任何贴图（%@ 和包里的默认图都不在），退化成纯色球", BALL_IMAGE_PATH);
-        applied = NO;   // 0.1.21：告诉调用方这一轮没拿到图，让它别把基准记死
-    }
-
-    // 移动模式的高亮圈不能被「重设样式」抹掉
     if (_moveMode) {
         _ball.layer.borderWidth = 3.0;
         _ball.layer.borderColor = [UIColor colorWithRed:0.0 green:0.48 blue:1.0 alpha:0.95].CGColor;
     }
-
-    // 不透明度：夹在 0.2~1.0（用户 2026-10-20 要求「最高 100%、最低 20%」）。
-    // 闲置淡化时还会再压到 0.2（见 effectiveBallAlpha）。
     _ball.alpha = [self effectiveBallAlpha];
-
     [self updateShadowPath];
-    [self writeStyleDiag:source];
-    return applied;   // 0.1.21
+    return YES;
 }
 
 - (void)updateShadowPath

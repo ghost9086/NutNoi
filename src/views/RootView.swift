@@ -1,48 +1,91 @@
 import SwiftUI
 import UIKit
 
-/// 谁想让 TabView 跳到哪一栏，都从这里走（现在只有「打开悬浮球 / 打开快捷菜单」两个动作用）。
-final class TabRouter: ObservableObject {
-    static let shared = TabRouter()
-    @Published var tab: Int = 0
-}
-
 struct RootView: View {
-
-    @ObservedObject private var router = TabRouter.shared
+    @State private var running = false
+    @State private var notice: String? = nil
+    @State private var autoStarted = false
 
     var body: some View {
-        TabView(selection: $router.tab) {
-            LaunchTab()
-                .tabItem { Label("启动", systemImage: "power") }
-                .tag(0)
-            AppsTab()
-                .tabItem { Label("快捷菜单", systemImage: "square.grid.2x2") }
-                .tag(1)
-            AboutTab()
-                .tabItem { Label("关于", systemImage: "info.circle") }
-                .tag(2)
+        NavigationView {
+            VStack(spacing: 18) {
+                Image(systemName: "circle.circle.fill")
+                    .font(.system(size: 72))
+                    .foregroundColor(running ? .green : .red)
+
+                Text("NutNoi")
+                    .font(.system(size: 34, weight: .bold))
+
+                Text("Nút nổi trên mọi ứng dụng")
+                    .font(.headline)
+                    .foregroundColor(.secondary)
+
+                Toggle(isOn: Binding(
+                    get: { running },
+                    set: { want in setRunning(want) }
+                )) {
+                    Text(running ? "Đang BẬT" : "Đang TẮT")
+                        .font(.system(size: 18, weight: .semibold))
+                }
+                .padding(16)
+                .background(Color(UIColor.secondarySystemBackground))
+                .cornerRadius(14)
+
+                if let notice = notice {
+                    Text(notice)
+                        .font(.footnote)
+                        .foregroundColor(.red)
+                        .multilineTextAlignment(.center)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Cách dùng").font(.headline)
+                    Text("1. Bật công tắc trên. Nút tròn sẽ hiện trên mọi app.")
+                    Text("2. Bấm nút tròn để đổi BẬT / TẮT.")
+                    Text("3. Giữ nút tròn kéo để di chuyển.")
+                }
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .padding(.top, 6)
+
+                Spacer()
+            }
+            .padding(24)
+            .navigationBarHidden(true)
         }
+        .navigationViewStyle(.stack)
         .onAppear {
-            consumePendingTab()
-            // 0.1.34：把老列表里的「打开悬浮球」换成「关闭悬浮球」（只迁一次）。
-            // 放在这里是为了 App 一启动就迁完，不用等用户先点开「快捷菜单」页。
-            _ = ShortcutStore.load()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-            consumePendingTab()
+            BallSettings.set(64.0, "BallSize")
+            BallSettings.set(false, "IdleDim")
+            running = IsHUDEnabledBridger()
+            if !autoStarted {
+                autoStarted = true
+                setRunning(true)
+            }
         }
     }
 
-    /// 悬浮球那边点了「打开悬浮球 / 打开快捷菜单」时，会往共享设置里写一个 PendingTab
-    /// 再把 App 拉起来。App 起来（或从后台回到前台）就读这一下，然后清掉。
-    ///
-    /// 为什么要清掉：不然下次 App 从后台回来还会莫名其妙跳一次。
-    private func consumePendingTab() {
-        let want = BallSettings.string("PendingTab", default: "")
-        guard !want.isEmpty else { return }
-
-        TabRouter.shared.tab = (want == "apps") ? 1 : 0
-        BallSettings.set("", "PendingTab")
+    private func setRunning(_ want: Bool) {
+        running = want
+        notice = nil
+        SetHUDEnabledBridger(want)
+        var tries = 0
+        func poll() {
+            tries += 1
+            let real = IsHUDEnabledBridger()
+            if real == want {
+                running = real
+                return
+            }
+            if tries >= 16 {
+                running = real
+                notice = want
+                    ? "Nút nổi chưa lên. Thử tắt rồi bật lại công tắc."
+                    : "Nút nổi chưa tắt hẳn. Thử lại một lần nữa."
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { poll() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { poll() }
     }
 }
