@@ -76,6 +76,7 @@ struct RootView: View {
         running = want
         notice = nil
         SetHUDEnabledBridger(want)
+        NNSetDelayEnabled(want)
         var tries = 0
         func poll() {
             tries += 1

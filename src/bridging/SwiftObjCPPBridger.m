@@ -34,6 +34,19 @@ void SetHUDEnabledBridger(BOOL isEnabled)
     SetHUDEnabled(isEnabled);
 }
 
+void NNSetDelayEnabled(BOOL enabled)
+{
+    static int token = 0;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        notify_register("com.ghost9086.nutnoi.delaystate", &token);
+    });
+    if (token != 0) {
+        notify_set_state(token, enabled ? 1 : 0);
+    }
+    notify_post("com.ghost9086.nutnoi.delaystate");
+}
+
 void waitForNotificationBridger(void (^onFinish)(), BOOL isEnabled)
 {
     waitForNotification(onFinish, isEnabled);

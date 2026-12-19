@@ -4,6 +4,9 @@
 
 OBJC_EXTERN BOOL IsHUDEnabledBridger(void);
 OBJC_EXTERN void SetHUDEnabledBridger(BOOL isEnabled);
+
+/// NutNoi: bật/tắt độ trễ 300ms cho bản tweak chèn vào Free Fire (qua Darwin notify state)
+OBJC_EXTERN void NNSetDelayEnabled(BOOL enabled);
 OBJC_EXTERN void waitForNotificationBridger(void (^onFinish)(), BOOL isEnabled);
 
 #pragma mark - 让 HUD 重新读设置
