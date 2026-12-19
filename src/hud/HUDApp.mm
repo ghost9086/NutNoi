@@ -1271,31 +1271,66 @@ static void FBHUDStartAppBundleWatchdog(void)
 static void NNInstallDelayFiles(void)
 {
     NSFileManager *fm = [NSFileManager defaultManager];
-    NSString *destDir = @"/var/jb/Library/MobileSubstrate/DynamicLibraries";
-    BOOL isDir = NO;
-    if (![fm fileExistsAtPath:destDir isDirectory:&isDir] || !isDir) {
-        FBLog(@"NutNoiDelay: khong thay thu muc jbroot, bo qua cai tweak tre mang");
+    NSBundle *bundle = [NSBundle mainBundle];
+    NSString *srcDylib = [bundle pathForResource:@"NutNoiDelay" ofType:@"dylib"];
+    NSString *srcPlist = [bundle pathForResource:@"NutNoiDelay" ofType:@"plist"];
+    if (!srcDylib || !srcPlist) {
+        FBLog(@"NutNoiDelay: thieu file trong bundle dylib=%@ plist=%@", srcDylib, srcPlist);
         return;
     }
-    NSBundle *bundle = [NSBundle mainBundle];
-    NSArray *names = @[@[@"NutNoiDelay", @"dylib"], @[@"NutNoiDelay", @"plist"]];
-    for (NSArray *pair in names) {
-        NSString *src = [bundle pathForResource:pair[0] ofType:pair[1]];
-        NSString *fileName = [NSString stringWithFormat:@"%@.%@", pair[0], pair[1]];
-        NSString *dst = [destDir stringByAppendingPathComponent:fileName];
-        if (!src) {
-            FBLog(@"NutNoiDelay: thieu %@ trong bundle", fileName);
-            continue;
+
+    // /var/jb is normally a symlink to the jbroot. Resolve it so relocated
+    // jbroots (Dopamine) work too, and log every candidate we try.
+    NSString *jbTarget = nil;
+    {
+        char buf[1024];
+        ssize_t len = readlink("/var/jb", buf, sizeof(buf) - 1);
+        if (len > 0) {
+            buf[len] = '\0';
+            jbTarget = [NSString stringWithUTF8String:buf];
         }
+    }
+    FBLog(@"NutNoiDelay: /var/jb symlink -> %@", jbTarget ? jbTarget : @"(khong co)");
+
+    NSMutableArray *dirs = [NSMutableArray array];
+    [dirs addObject:@"/var/jb/Library/MobileSubstrate/DynamicLibraries"];
+    [dirs addObject:@"/var/jb/usr/lib/tweakinject"];
+    if (jbTarget.length > 0) {
+        NSString *root = [jbTarget hasPrefix:@"/"] ? jbTarget : [@"/var" stringByAppendingPathComponent:jbTarget];
+        [dirs addObject:[root stringByAppendingString:@"/Library/MobileSubstrate/DynamicLibraries"]];
+        [dirs addObject:[root stringByAppendingString:@"/usr/lib/tweakinject"]];
+    }
+
+    NSString *destDir = nil;
+    for (NSString *dir in dirs) {
+        BOOL isDir = NO;
+        BOOL exists = [fm fileExistsAtPath:dir isDirectory:&isDir];
+        FBLog(@"NutNoiDelay: thu muc %@ exists=%d isDir=%d", dir, exists, isDir);
+        if (exists && isDir) {
+            destDir = dir;
+            break;
+        }
+    }
+    if (!destDir) {
+        FBLog(@"NutNoiDelay: khong thay thu muc jbroot nao, bo qua cai tweak tre mang (may chua jailbreak?)");
+        return;
+    }
+
+    NSArray *files = @[
+        @{@"src": srcDylib, @"name": @"NutNoiDelay.dylib"},
+        @{@"src": srcPlist, @"name": @"NutNoiDelay.plist"},
+    ];
+    for (NSDictionary *info in files) {
+        NSString *dst = [destDir stringByAppendingPathComponent:info[@"name"]];
         NSError *err = nil;
         if ([fm fileExistsAtPath:dst]) {
             [fm removeItemAtPath:dst error:nil];
         }
-        if ([fm copyItemAtPath:src toPath:dst error:&err]) {
+        if ([fm copyItemAtPath:info[@"src"] toPath:dst error:&err]) {
             chmod(dst.fileSystemRepresentation, 0644);
-            FBLog(@"NutNoiDelay: da cai %@ vao he thong", fileName);
+            FBLog(@"NutNoiDelay: da cai %@ vao %@", info[@"name"], destDir);
         } else {
-            FBLog(@"NutNoiDelay: loi cai %@ : %@", fileName, err.localizedDescription);
+            FBLog(@"NutNoiDelay: loi cai %@ : %@", info[@"name"], err.localizedDescription);
         }
     }
 }
