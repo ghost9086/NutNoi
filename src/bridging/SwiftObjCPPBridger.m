@@ -50,13 +50,32 @@ void NNSetDelayEnabled(BOOL enabled)
 
 #pragma mark - NutNoi VPN
 
+static NSString *const NNTunnelBundleID = @"com.ghost9086.nutnoi.tunnel";
+
 void NNStartVPN(void)
 {
     [NETunnelProviderManager loadAllFromPreferencesWithCompletionHandler:^(NSArray<NETunnelProviderManager *> *managers, NSError *error) {
-        NETunnelProviderManager *m = managers.firstObject;
+        // Only reuse a manager that belongs to our own tunnel; otherwise a
+        // leftover config from another app would be started instead.
+        NETunnelProviderManager *m = nil;
+        for (NETunnelProviderManager *cand in managers) {
+            NETunnelProviderProtocol *p = (NETunnelProviderProtocol *)cand.protocolConfiguration;
+            if ([p isKindOfClass:[NETunnelProviderProtocol class]] &&
+                [p.providerBundleIdentifier isEqualToString:NNTunnelBundleID]) {
+                m = cand;
+                break;
+            }
+        }
+        for (NETunnelProviderManager *stale in managers) {
+            if (stale != m) {
+                [stale removeFromPreferencesWithCompletionHandler:^(NSError *e) {
+                    FBLog(@"VPN: da xoa cau hinh cu err=%@", e.localizedDescription);
+                }];
+            }
+        }
         if (!m) m = [[NETunnelProviderManager alloc] init];
         NETunnelProviderProtocol *proto = [[NETunnelProviderProtocol alloc] init];
-        proto.providerBundleIdentifier = @"com.ghost9086.nutnoi.tunnel";
+        proto.providerBundleIdentifier = NNTunnelBundleID;
         proto.serverAddress = @"NutNoi";
         m.protocolConfiguration = proto;
         m.localizedDescription = @"NutNoi";
@@ -78,6 +97,33 @@ void NNStartVPN(void)
             }];
         }];
     }];
+}
+
+void NNCollectTunnelLogs(void)
+{
+    // The tunnel extension cannot write /tmp (its sandbox survives), so it
+    // logs into its own container. The app has no-sandbox, so on launch it
+    // finds that container and copies the log out for the user.
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *containers = @"/var/mobile/Containers/Data/Application";
+    NSArray *dirs = [fm contentsOfDirectoryAtPath:containers error:nil];
+    NSMutableString *merged = [NSMutableString string];
+    for (NSString *d in dirs) {
+        NSString *base = [containers stringByAppendingPathComponent:d];
+        NSDictionary *meta = [NSDictionary dictionaryWithContentsOfFile:
+                             [base stringByAppendingPathComponent:@".com.apple.mobile_container_manager.metadata.plist"]];
+        if (![meta[@"MCMMetadataIdentifier"] isEqualToString:NNTunnelBundleID]) continue;
+        NSString *logPath = [[base stringByAppendingPathComponent:@"tmp"]
+                             stringByAppendingPathComponent:@"NutNoiVPN-tunnel.log"];
+        NSString *content = [NSString stringWithContentsOfFile:logPath encoding:NSUTF8StringEncoding error:nil];
+        if (content.length) [merged appendFormat:@"--- %@ ---\n%@\n", logPath, content];
+    }
+    if (merged.length) {
+        [merged writeToFile:@"/tmp/NutNoiVPN-tunnel.log" atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        FBLog(@"VPN: da gom nhat ky duong ham (%lu ky tu)", (unsigned long)merged.length);
+    } else {
+        FBLog(@"VPN: chua tim thay nhat ky cua duong ham");
+    }
 }
 
 void NNStopVPN(void)

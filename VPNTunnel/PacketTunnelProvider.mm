@@ -30,6 +30,7 @@ static dispatch_queue_t gDelayQueue;
 static NSUInteger gDelayedCount = 0;
 static BOOL gDelayEnabled = NO;
 static int gDelayToken = 0;
+static int gConsecutiveSendErrors = 0;
 
 static uint32_t NNPickUplinkInterface(void) {
     struct ifaddrs *list = NULL;
@@ -125,6 +126,18 @@ static uint32_t NNPickUplinkInterface(void) {
         sa.sin_addr = dst;
         ssize_t n = sendto(gRawSocket, data.bytes, data.length, 0, (struct sockaddr *)&sa, sizeof(sa));
         gDelayedCount++;
+        if (n < 0) {
+            gConsecutiveSendErrors++;
+            if (gConsecutiveSendErrors > 20) {
+                // Relay is broken; keeping the tunnel up would leave the
+                // phone without network. Stop it to restore routing.
+                LogLine([NSString stringWithFormat:@"too many sendto errors (errno=%d), stopping tunnel", errno]);
+                [self cancelTunnelWithError:nil];
+                return;
+            }
+        } else {
+            gConsecutiveSendErrors = 0;
+        }
         if (gDelayedCount % 50 == 1) {
             LogLine([NSString stringWithFormat:@"relayed=%lu last=%ld errno=%d delay=%d",
                      (unsigned long)gDelayedCount, (long)n, n < 0 ? errno : 0, gDelayEnabled]);
