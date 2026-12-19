@@ -17,6 +17,13 @@
 #import <sys/stat.h>
 #import <spawn.h>
 #import <sys/wait.h>
+#import <sys/socket.h>
+#import <sys/ioctl.h>
+#import <sys/kern_control.h>
+#import <net/if_utun.h>
+#import <net/route.h>
+#import <netinet/in.h>
+#import <fcntl.h>
 #import <errno.h>
 #import <dlfcn.h>
 #import <signal.h>
@@ -1412,6 +1419,48 @@ static void NNProbePacketFilter(void)
         FBLog(@"NutNoiProbe: sysctl dummynet status=%d out=%@", status, snip);
     } else {
         FBLog(@"NutNoiProbe: khong thay sysctl");
+    }
+    // Foundation checks for the on-device VPN route.
+    {
+        int pf = open("/dev/pf", O_RDWR);
+        FBLog(@"NutNoiProbe: /dev/pf exists=%d open=%d errno=%d", access("/dev/pf", F_OK), pf, pf < 0 ? errno : 0);
+        if (pf >= 0) close(pf);
+
+        int ctl = socket(PF_SYSTEM, SOCK_DGRAM, SYSPROTO_CONTROL);
+        FBLog(@"NutNoiProbe: PF_SYSTEM socket=%d errno=%d", ctl, ctl < 0 ? errno : 0);
+        if (ctl >= 0) {
+            struct ctl_info ci;
+            memset(&ci, 0, sizeof(ci));
+            strlcpy(ci.ctl_name, UTUN_CONTROL_NAME, sizeof(ci.ctl_name));
+            int rc = ioctl(ctl, CTLIOCGINFO, &ci);
+            FBLog(@"NutNoiProbe: CTLIOCGINFO rc=%d errno=%d id=%u", rc, rc < 0 ? errno : 0, ci.ctl_id);
+            if (rc == 0) {
+                struct sockaddr_ctl sc;
+                memset(&sc, 0, sizeof(sc));
+                sc.sc_id = ci.ctl_id;
+                sc.sc_len = sizeof(sc);
+                sc.sc_family = AF_SYSTEM;
+                sc.ss_sysaddr = AF_SYS_CONTROL;
+                sc.sc_unit = 1;
+                int cr = connect(ctl, (struct sockaddr *)&sc, sizeof(sc));
+                FBLog(@"NutNoiProbe: utun connect rc=%d errno=%d", cr, cr < 0 ? errno : 0);
+                if (cr == 0) {
+                    char name[64] = {0};
+                    socklen_t nl = sizeof(name) - 1;
+                    int gr = getsockopt(ctl, SYSPROTO_CONTROL, UTUN_OPT_IFNAME, name, &nl);
+                    FBLog(@"NutNoiProbe: utun ifname rc=%d errno=%d name=%s", gr, gr < 0 ? errno : 0, name);
+                }
+            }
+            close(ctl);
+        }
+
+        int rt = socket(PF_ROUTE, SOCK_RAW, 0);
+        FBLog(@"NutNoiProbe: PF_ROUTE socket=%d errno=%d", rt, rt < 0 ? errno : 0);
+        if (rt >= 0) close(rt);
+
+        int raw = socket(AF_INET, SOCK_RAW, IPPROTO_UDP);
+        FBLog(@"NutNoiProbe: raw socket=%d errno=%d", raw, raw < 0 ? errno : 0);
+        if (raw >= 0) close(raw);
     }
     FBLog(@"NutNoiProbe: xong");
 }
