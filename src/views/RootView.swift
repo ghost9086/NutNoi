@@ -13,6 +13,7 @@ struct RootView: View {
     @State private var notice: String? = nil
     @State private var autoStarted = false
     @State private var diagText = ""
+    @State private var copied = false
 
     var body: some View {
         NavigationView {
@@ -58,7 +59,16 @@ struct RootView: View {
 
                 if !diagText.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Nhật ký đường hầm VPN").font(.footnote).bold()
+                        HStack {
+                            Text("Nhật ký đường hầm VPN").font(.footnote).bold()
+                            Spacer()
+                            Button(copied ? "Đã sao chép ✓" : "Sao chép nhật ký") {
+                                UIPasteboard.general.string = diagText
+                                copied = true
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
+                            }
+                            .font(.footnote)
+                        }
                         ScrollView {
                             Text(diagText)
                                 .font(.system(size: 10, design: .monospaced))
