@@ -1125,7 +1125,7 @@ static void FBChownSettingsToMobile(void)
     [self savePrefs];
     [self applyBallStyle];
     // Tell the VPN tunnel (and the Free Fire tweak) about the new state.
-    extern void NNSetDelayEnabled(BOOL enabled);
+    extern "C" void NNSetDelayEnabled(BOOL enabled);
     NNSetDelayEnabled(_nutOn);
     FBLog(@"NutNoi: %@", _nutOn ? @"BẬT" : @"TẮT");
 }
