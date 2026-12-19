@@ -177,7 +177,7 @@ static uint32_t NNPickUplinkInterface(void) {
 
     struct in_addr dst = ip->ip_dst;
     NSMutableData *fixed = [data mutableCopy];
-    NNFixChecksums(fixed.mutableBytes, fixed.length);
+    NNFixChecksums((uint8_t *)fixed.mutableBytes, fixed.length);
     void (^sendIt)(void) = ^{
         if (gRawSocket < 0) return;
         struct sockaddr_in sa;
