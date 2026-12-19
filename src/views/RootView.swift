@@ -1,6 +1,13 @@
 import SwiftUI
 import UIKit
 
+/// Được AppsTab dùng (app: mở trang chính / danh sách phím tắt).
+/// Màn hình NutNoi hiện tại không có tab nên biến này chỉ để giữ tương thích khi biên dịch.
+final class TabRouter: ObservableObject {
+    static let shared = TabRouter()
+    @Published var tab: Int = 0
+}
+
 struct RootView: View {
     @State private var running = false
     @State private var notice: String? = nil
