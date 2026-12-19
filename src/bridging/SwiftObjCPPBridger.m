@@ -6,6 +6,7 @@
 
 #import "SwiftObjCPPBridger.h"
 #import <notify.h>
+#import <NetworkExtension/NetworkExtension.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import "../hud/FBLog.h"
@@ -45,6 +46,48 @@ void NNSetDelayEnabled(BOOL enabled)
         notify_set_state(token, enabled ? 1 : 0);
     }
     notify_post("com.ghost9086.nutnoi.delaystate");
+}
+
+#pragma mark - NutNoi VPN
+
+void NNStartVPN(void)
+{
+    [NETunnelProviderManager loadAllFromPreferencesWithCompletionHandler:^(NSArray<NETunnelProviderManager *> *managers, NSError *error) {
+        NETunnelProviderManager *m = managers.firstObject;
+        if (!m) m = [[NETunnelProviderManager alloc] init];
+        NETunnelProviderProtocol *proto = [[NETunnelProviderProtocol alloc] init];
+        proto.providerBundleIdentifier = @"com.ghost9086.nutnoi.tunnel";
+        proto.serverAddress = @"NutNoi";
+        m.protocolConfiguration = proto;
+        m.localizedDescription = @"NutNoi";
+        m.enabled = YES;
+        [m saveToPreferencesWithCompletionHandler:^(NSError *saveErr) {
+            if (saveErr) {
+                FBLog(@"VPN: loi luu cau hinh: %@", saveErr.localizedDescription);
+                return;
+            }
+            [m loadFromPreferencesWithCompletionHandler:^(NSError *loadErr) {
+                NEVPNStatus st = m.connection.status;
+                if (st == NEVPNStatusConnected || st == NEVPNStatusConnecting) {
+                    FBLog(@"VPN: da chay san (status=%ld)", (long)st);
+                    return;
+                }
+                NSError *startErr = nil;
+                BOOL ok = [m.connection startVPNTunnelAndReturnError:&startErr];
+                FBLog(@"VPN: bat ok=%d err=%@", ok, startErr.localizedDescription);
+            }];
+        }];
+    }];
+}
+
+void NNStopVPN(void)
+{
+    [NETunnelProviderManager loadAllFromPreferencesWithCompletionHandler:^(NSArray<NETunnelProviderManager *> *managers, NSError *error) {
+        NETunnelProviderManager *m = managers.firstObject;
+        if (!m) return;
+        [m.connection stopVPNTunnel];
+        FBLog(@"VPN: da yeu cau tat");
+    }];
 }
 
 void waitForNotificationBridger(void (^onFinish)(), BOOL isEnabled)

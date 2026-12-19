@@ -82,6 +82,23 @@ if [ -d "$BUILD_LOCATION" ]; then
     mkdir Payload
     cp -r "$BUILD_LOCATION" Payload/FloatingBall.app
 
+    # NutNoi: build and embed the packet tunnel extension (built with clang,
+    # not Theos, because Theos does not build app extensions here).
+    echo "Building VPN tunnel extension"
+    SdkPath="$(xcrun --sdk iphoneos --show-sdk-path)"
+    mkdir -p Payload/FloatingBall.app/PlugIns/PacketTunnel.appex
+    clang++ -arch arm64 \
+      -mios-version-min=15.0 \
+      -isysroot "$SdkPath" \
+      -fobjc-arc -O2 \
+      -o Payload/FloatingBall.app/PlugIns/PacketTunnel.appex/PacketTunnel \
+      "$WORKING_LOCATION/VPNTunnel/PacketTunnelProvider.mm" \
+      -Wl,-e,_NSExtensionMain \
+      -framework Foundation -framework NetworkExtension
+    cp "$WORKING_LOCATION/VPNTunnel/ExtInfo.plist" Payload/FloatingBall.app/PlugIns/PacketTunnel.appex/Info.plist
+    ldid -S"$WORKING_LOCATION/VPNTunnel/ExtEnt.plist" Payload/FloatingBall.app/PlugIns/PacketTunnel.appex/PacketTunnel
+    echo "[*] tunnel extension signed"
+
     echo "Archiving"
     if [[ $* != *--debug* ]]; then
         strip Payload/FloatingBall.app/FloatingBall

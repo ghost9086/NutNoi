@@ -7,6 +7,14 @@ OBJC_EXTERN void SetHUDEnabledBridger(BOOL isEnabled);
 
 /// NutNoi: bật/tắt độ trễ 300ms cho bản tweak chèn vào Free Fire (qua Darwin notify state)
 OBJC_EXTERN void NNSetDelayEnabled(BOOL enabled);
+
+#pragma mark - NutNoi: đường hầm VPN (PacketTunnel.appex)
+
+/// Bật đường hầm VPN (nếu chưa chạy). Tạo cấu hình nếu chưa có.
+OBJC_EXTERN void NNStartVPN(void);
+
+/// Tắt đường hầm VPN.
+OBJC_EXTERN void NNStopVPN(void);
 OBJC_EXTERN void waitForNotificationBridger(void (^onFinish)(), BOOL isEnabled);
 
 #pragma mark - 让 HUD 重新读设置
