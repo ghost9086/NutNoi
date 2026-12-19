@@ -39,7 +39,7 @@ void NNSetDelayEnabled(BOOL enabled)
     static int token = 0;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        notify_register("com.ghost9086.nutnoi.delaystate", &token);
+        notify_register_check("com.ghost9086.nutnoi.delaystate", &token);
     });
     if (token != 0) {
         notify_set_state(token, enabled ? 1 : 0);
