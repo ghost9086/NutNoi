@@ -1264,6 +1264,42 @@ static void FBHUDStartAppBundleWatchdog(void)
     FBLog(@"看门狗已挂上：每 3 秒确认 App 还在不在（连续 3 次摸不到 = App 被删 = 自尽）");
 }
 
+// NutNoi: copy the bundled delay tweak into the jailbreak tweak directory.
+// This HUD process runs as root (persona spawn), so it can write to jbroot.
+// If the MobileSubstrate dir does not exist (non-jailbreak device) this is a
+// no-op. ElleKit picks the tweak up the next time Free Fire launches.
+static void NNInstallDelayFiles(void)
+{
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *destDir = @"/var/jb/Library/MobileSubstrate/DynamicLibraries";
+    BOOL isDir = NO;
+    if (![fm fileExistsAtPath:destDir isDirectory:&isDir] || !isDir) {
+        FBLog(@"NutNoiDelay: khong thay thu muc jbroot, bo qua cai tweak tre mang");
+        return;
+    }
+    NSBundle *bundle = [NSBundle mainBundle];
+    NSArray *names = @[@[@"NutNoiDelay", @"dylib"], @[@"NutNoiDelay", @"plist"]];
+    for (NSArray *pair in names) {
+        NSString *src = [bundle pathForResource:pair[0] ofType:pair[1]];
+        NSString *fileName = [NSString stringWithFormat:@"%@.%@", pair[0], pair[1]];
+        NSString *dst = [destDir stringByAppendingPathComponent:fileName];
+        if (!src) {
+            FBLog(@"NutNoiDelay: thieu %@ trong bundle", fileName);
+            continue;
+        }
+        NSError *err = nil;
+        if ([fm fileExistsAtPath:dst]) {
+            [fm removeItemAtPath:dst error:nil];
+        }
+        if ([fm copyItemAtPath:src toPath:dst error:&err]) {
+            chmod(dst.fileSystemRepresentation, 0644);
+            FBLog(@"NutNoiDelay: da cai %@ vao he thong", fileName);
+        } else {
+            FBLog(@"NutNoiDelay: loi cai %@ : %@", fileName, err.localizedDescription);
+        }
+    }
+}
+
 #pragma mark -
 
 int main(int argc, char *argv[])
@@ -1301,6 +1337,9 @@ int main(int argc, char *argv[])
             // 开关在共享 plist 的 AutoRefreshSignal；这里只负责挂定时器，
             // 开关关着时每 6 秒看一眼就返回，不做任何事。
             FBStartAutoRefreshSignalMonitor();
+
+            // NutNoi: cài file tweak độ trễ vào thư mục jbroot (cần quyền root của tiến trình này)
+            NNInstallDelayFiles();
 
             // 不走 SpringBoard，自己把 UIKit 支起来
             [UIScreen initialize];
