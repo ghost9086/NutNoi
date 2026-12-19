@@ -1301,13 +1301,14 @@ static int NNRunCommand(NSString *realPath, NSArray<NSString *> *args, NSString 
     posix_spawnattr_setpgroup(&attr, 0);
     posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
 
-    NSMutableArray<const char *> *cargs = [NSMutableArray array];
-    for (NSString *a in args) {
-        [cargs addObject:a.fileSystemRepresentation];
+    const char *cargs[16];
+    NSUInteger nargs = MIN(args.count, (NSUInteger)15);
+    for (NSUInteger i = 0; i < nargs; i++) {
+        cargs[i] = [args[i] fileSystemRepresentation];
     }
-    [cargs addObject:NULL];
+    cargs[nargs] = NULL;
     pid_t pid = 0;
-    int rc = posix_spawn(&pid, realPath.fileSystemRepresentation, &fa, &attr, (char *const *)cargs.items, environ);
+    int rc = posix_spawn(&pid, realPath.fileSystemRepresentation, &fa, &attr, (char *const *)cargs, environ);
     posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&fa);
     close(fds[1]);
