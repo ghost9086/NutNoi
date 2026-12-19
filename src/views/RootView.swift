@@ -68,6 +68,20 @@ struct RootView: View {
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
                             }
                             .font(.footnote)
+                            if #available(iOS 16.0, *) {
+                                ShareLink(item: diagText) {
+                                    Text("Chia sẻ")
+                                }
+                                .font(.footnote)
+                            } else {
+                                Button("Chia sẻ") {
+                                    UIPasteboard.general.string = diagText
+                                    if let url = URL(string: "tg://msg?text=" + (diagText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")) {
+                                        UIApplication.shared.open(url)
+                                    }
+                                }
+                                .font(.footnote)
+                            }
                         }
                         ScrollView {
                             Text(diagText)
