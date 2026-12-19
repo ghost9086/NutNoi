@@ -109,6 +109,11 @@ jobs:
             echo "版本号与 tag 一致"
           fi
 
+      - name: Check force-load symbol
+        run: |
+          cd $GITHUB_WORKSPACE/FloatingBall
+          clang -c src/bridging/SwiftForceLoad.m -o /tmp/fl.o && nm -g /tmp/fl.o | cat
+
       - name: Make IPA
         run: |
           cd $GITHUB_WORKSPACE/FloatingBall
