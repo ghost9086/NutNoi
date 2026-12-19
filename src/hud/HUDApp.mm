@@ -15,6 +15,8 @@
 #import <objc/runtime.h>
 #import <unistd.h>
 #import <sys/stat.h>
+#import <spawn.h>
+#import <sys/wait.h>
 #import <errno.h>
 #import <dlfcn.h>
 #import <signal.h>
@@ -1264,18 +1266,79 @@ static void FBHUDStartAppBundleWatchdog(void)
     FBLog(@"看门狗已挂上：每 3 秒确认 App 还在不在（连续 3 次摸不到 = App 被删 = 自尽）");
 }
 
-// NutNoi: copy the bundled delay tweak into the jailbreak tweak directory.
-// This HUD process runs as root (persona spawn), so it can write to jbroot.
-// If the MobileSubstrate dir does not exist (non-jailbreak device) this is a
-// no-op. ElleKit picks the tweak up the next time Free Fire launches.
+// NutNoi: install the bundled delay tweak deb via jbroot's dpkg.
+// Direct copy into DynamicLibraries is sandbox-blocked on RootHide even
+// for uid 0 (NSFileManager gets permission denied), while dpkg inside
+// jbroot is the sanctioned installer. Fall back to direct copy if dpkg
+// is unavailable (plain rootless/Dopamine paths).
+#ifndef POSIX_SPAWN_PERSONA_FLAGS_OVERRIDE
+#define POSIX_SPAWN_PERSONA_FLAGS_OVERRIDE 1
+#endif
+extern "C" int posix_spawnattr_set_persona_np(const posix_spawnattr_t *, uid_t, uint32_t);
+extern "C" int posix_spawnattr_set_persona_uid_np(const posix_spawnattr_t *, uid_t);
+extern "C" int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t *, uid_t);
+extern char **environ;
+
+static int NNRunDpkg(NSString *dpkgRealPath, NSString *debArg, NSString **outText)
+{
+    int fds[2];
+    if (pipe(fds) != 0) {
+        *outText = @"pipe() failed";
+        return -1;
+    }
+    posix_spawn_file_actions_t fa;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawn_file_actions_adddup2(&fa, fds[1], STDOUT_FILENO);
+    posix_spawn_file_actions_adddup2(&fa, fds[1], STDERR_FILENO);
+    posix_spawn_file_actions_addclose(&fa, fds[0]);
+    posix_spawn_file_actions_addclose(&fa, fds[1]);
+
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    posix_spawnattr_set_persona_np(&attr, 99, POSIX_SPAWN_PERSONA_FLAGS_OVERRIDE);
+    posix_spawnattr_set_persona_uid_np(&attr, 0);
+    posix_spawnattr_set_persona_gid_np(&attr, 0);
+    posix_spawnattr_setpgroup(&attr, 0);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+
+    const char *args[] = {"/usr/bin/dpkg", "-i", debArg.fileSystemRepresentation, NULL};
+    pid_t pid = 0;
+    int rc = posix_spawn(&pid, dpkgRealPath.fileSystemRepresentation, &fa, &attr, (char **)args, environ);
+    posix_spawnattr_destroy(&attr);
+    posix_spawn_file_actions_destroy(&fa);
+    close(fds[1]);
+    if (rc != 0) {
+        close(fds[0]);
+        *outText = [NSString stringWithFormat:@"spawn rc=%d", rc];
+        return -1;
+    }
+    NSMutableData *buf = [NSMutableData data];
+    char tmp[4096];
+    ssize_t n;
+    while ((n = read(fds[0], tmp, sizeof(tmp))) > 0) {
+        [buf appendBytes:tmp length:(NSUInteger)n];
+        if (buf.length > 16384) break;
+    }
+    close(fds[0]);
+    int st = 0;
+    if (waitpid(pid, &st, 0) < 0) {
+        *outText = @"waitpid failed";
+        return -1;
+    }
+    NSString *text = [[NSString alloc] initWithData:buf encoding:NSUTF8StringEncoding];
+    *outText = text ? text : @"";
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
+
 static void NNInstallDelayFiles(void)
 {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSBundle *bundle = [NSBundle mainBundle];
     NSString *srcDylib = [bundle pathForResource:@"NutNoiDelay" ofType:@"dylib"];
     NSString *srcPlist = [bundle pathForResource:@"NutNoiDelay" ofType:@"plist"];
-    if (!srcDylib || !srcPlist) {
-        FBLog(@"NutNoiDelay: thieu file trong bundle dylib=%@ plist=%@", srcDylib, srcPlist);
+    NSString *srcDeb = [bundle pathForResource:@"NutNoiDelay" ofType:@"deb"];
+    if (!srcDylib || !srcPlist || !srcDeb) {
+        FBLog(@"NutNoiDelay: thieu file trong bundle dylib=%@ plist=%@ deb=%@", srcDylib, srcPlist, srcDeb);
         return;
     }
 
@@ -1310,6 +1373,35 @@ static void NNInstallDelayFiles(void)
             }
         }
         FBLog(@"NutNoiDelay: roothide jbroot scan -> %@", roothideRoot ? roothideRoot : @"(khong co)");
+    }
+
+    // Preferred: install via jbroot's dpkg.
+    {
+        NSString *jbrootRoot = roothideRoot;
+        if (!jbrootRoot && jbTarget.length > 0) {
+            jbrootRoot = [jbTarget hasPrefix:@"/"] ? jbTarget : [@"/var" stringByAppendingPathComponent:jbTarget];
+        }
+        if (!jbrootRoot) jbrootRoot = @"/var/jb";
+        NSString *dpkgReal = [jbrootRoot stringByAppendingString:@"/usr/bin/dpkg"];
+        FBLog(@"NutNoiDelay: jbrootRoot=%@ dpkg=%@ exists=%d", jbrootRoot, dpkgReal, [fm fileExistsAtPath:dpkgReal]);
+        if ([fm fileExistsAtPath:dpkgReal]) {
+            NSString *debRootfsArg = [srcDeb hasPrefix:@"/rootfs"] ? srcDeb : [@"/rootfs" stringByAppendingString:srcDeb];
+            NSString *out1 = nil;
+            int status1 = NNRunDpkg(dpkgReal, debRootfsArg, &out1);
+            FBLog(@"NutNoiDelay: dpkg(rootfs-arg) status=%d out=%@", status1, out1);
+            if (status1 == 0) {
+                FBLog(@"NutNoiDelay: da cai tweak tre mang qua dpkg");
+                return;
+            }
+            NSString *out2 = nil;
+            int status2 = NNRunDpkg(dpkgReal, srcDeb, &out2);
+            FBLog(@"NutNoiDelay: dpkg(raw-arg) status=%d out=%@", status2, out2);
+            if (status2 == 0) {
+                FBLog(@"NutNoiDelay: da cai tweak tre mang qua dpkg");
+                return;
+            }
+            FBLog(@"NutNoiDelay: dpkg cai that bai, thu chep truc tiep");
+        }
     }
 
     NSMutableArray *dirs = [NSMutableArray array];

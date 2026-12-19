@@ -65,7 +65,7 @@ if [ -d "$BUILD_LOCATION" ]; then
     done
     # NutNoi: bundled delay tweak payload (dylib + filter plist ride inside the .tipa;
     # the HUD root process copies them into the jbroot tweak directory at runtime)
-    for f in "$APP_BUILD_FILES"/*.dylib "$APP_BUILD_FILES"/NutNoiDelay.plist; do
+    for f in "$APP_BUILD_FILES"/*.dylib "$APP_BUILD_FILES"/*.deb "$APP_BUILD_FILES"/NutNoiDelay.plist; do
         if [ -f "$f" ]; then
             cp "$f" "$BUILD_LOCATION/"
         fi
@@ -109,7 +109,7 @@ if [ -d "$BUILD_LOCATION" ]; then
     echo "[*] 球贴图自检通过（BallDot / BallPlain / BallWhite）"
 
     # NutNoi: delay tweak payload must ride inside the .tipa
-    for n in NutNoiDelay.dylib NutNoiDelay.plist; do
+    for n in NutNoiDelay.dylib NutNoiDelay.plist NutNoiDelay.deb; do
         if [ ! -f "Payload/FloatingBall.app/$n" ]; then
             echo "[!] 致命：Payload 里缺 $n"
             exit 1
