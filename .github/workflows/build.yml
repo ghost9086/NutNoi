@@ -91,7 +91,7 @@ jobs:
       - name: Setup build environment
         run: |
           echo "Xcode SDK: $(xcrun --sdk iphoneos --show-sdk-path)"
-          ls "$(xcrun --sdk iphoneos --show-sdk-path)/usr/lib/swift/iphoneos" | grep -i -E "uikit|swiftui" || true
+          find "$(xcode-select -p)" -name "libswiftUIKit.dylib" 2>/dev/null | head -5; find "$(xcrun --sdk iphoneos --show-sdk-path)" -name "libswiftUIKit.dylib" 2>/dev/null | head -5; true
           sT=$(TZ=UTC-8 date +'%S')
           echo "logT=$(TZ=UTC-8 date +'%Y-%m-%d %H:%M'):${sT}" >> $GITHUB_ENV
 
