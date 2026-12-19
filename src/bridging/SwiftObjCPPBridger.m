@@ -101,12 +101,15 @@ void NNStartVPN(void)
 
 void NNCollectTunnelLogs(void)
 {
+  @try {
+    FBLog(@"VPN: bat dau gom nhat ky duong ham");
     // The tunnel extension cannot write /tmp (its sandbox survives), so it
     // logs into its own container. The app has no-sandbox, so on launch it
     // finds that container and copies the log out for the user.
     NSFileManager *fm = [NSFileManager defaultManager];
     NSString *containers = @"/var/mobile/Containers/Data/Application";
     NSArray *dirs = [fm contentsOfDirectoryAtPath:containers error:nil];
+    FBLog(@"VPN: so container = %lu", (unsigned long)dirs.count);
     NSMutableString *merged = [NSMutableString string];
     for (NSString *d in dirs) {
         NSString *base = [containers stringByAppendingPathComponent:d];
@@ -141,6 +144,9 @@ void NNCollectTunnelLogs(void)
     } else {
         FBLog(@"VPN: chua tim thay nhat ky cua duong ham");
     }
+  } @catch (NSException *ex) {
+    FBLog(@"VPN: gom nhat ky loi %@ %@", ex.name, ex.reason);
+  }
 }
 
 void NNStopVPN(void)

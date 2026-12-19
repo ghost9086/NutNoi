@@ -1653,10 +1653,6 @@ int main(int argc, char *argv[])
             // NutNoi probe: dò xem pf/dummynet cấp hệ thống có dùng được không (chỉ ghi nhật ký, không đổi gì)
             NNProbePacketFilter();
 
-            // NutNoi: gom nhật ký đường hầm ra /tmp (chạy ở đây, không bị xoá khi bật/tắt)
-            extern void NNCollectTunnelLogs(void);
-            NNCollectTunnelLogs();
-
             // NutNoi diagnostic: listen for delay-tweak reports from inside Free Fire
             {
                 static int nnLoadedTok = 0;
@@ -1726,6 +1722,11 @@ int main(int argc, char *argv[])
 #endif
                 kill(pid, SIGKILL);
             });
+
+            // NutNoi: gom nhật ký đường hầm ra /tmp. Đặt sau khi cửa sổ/nút đã
+            // lên, và có bắt lỗi bên trong, để dù nó lỗi thì nút nổi vẫn sống.
+            extern void NNCollectTunnelLogs(void);
+            NNCollectTunnelLogs();
 
             CFRunLoopRun();
             FBLog(@"HUD runloop 已退出（不该发生）");
