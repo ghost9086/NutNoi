@@ -1640,7 +1640,6 @@ static void FBChownSettingsToMobile(void)
 /// 1 秒一次：够「长时间没动」就降下去。
 - (void)idleTick
 {
-    NSNumber *on = _prefs[@"IdleDim"];
     BOOL enabled = NO;   // NutNoi: không tự mờ nút
     if (!enabled) {
         if (_idleShrunk) [self setIdleShrunk:NO];
