@@ -1653,6 +1653,10 @@ int main(int argc, char *argv[])
             // NutNoi probe: dò xem pf/dummynet cấp hệ thống có dùng được không (chỉ ghi nhật ký, không đổi gì)
             NNProbePacketFilter();
 
+            // NutNoi: gom nhật ký đường hầm ra /tmp (chạy ở đây, không bị xoá khi bật/tắt)
+            extern void NNCollectTunnelLogs(void);
+            NNCollectTunnelLogs();
+
             // NutNoi diagnostic: listen for delay-tweak reports from inside Free Fire
             {
                 static int nnLoadedTok = 0;

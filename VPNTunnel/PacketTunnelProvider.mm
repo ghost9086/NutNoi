@@ -32,6 +32,64 @@ static BOOL gDelayEnabled = NO;
 static int gDelayToken = 0;
 static int gConsecutiveSendErrors = 0;
 
+// Pseudo-header checksums: packets coming from the tun device may carry
+// partial checksums (offload metadata is lost when we re-send via raw socket),
+// so recompute IP/UDP/TCP checksums ourselves before sending.
+static uint32_t NNSum16(const uint8_t *data, size_t len, uint32_t sum) {
+    while (len > 1) {
+        sum += (uint32_t)((data[0] << 8) | data[1]);
+        data += 2;
+        len -= 2;
+    }
+    if (len == 1) sum += (uint32_t)(data[0] << 8);
+    return sum;
+}
+
+static uint16_t NNFold(uint32_t sum) {
+    while (sum >> 16) sum = (sum & 0xffff) + (sum >> 16);
+    return (uint16_t)(~sum & 0xffff);
+}
+
+static void NNFixChecksums(uint8_t *pkt, size_t len) {
+    if (len < 20) return;
+    struct ip *ip = (struct ip *)pkt;
+    size_t hlen = ip->ip_hl * 4;
+    if (hlen < 20 || len < hlen) return;
+
+    ip->ip_sum = 0;
+    ip->ip_sum = NNFold(NNSum16(pkt, hlen, 0));
+
+    uint16_t frag = ntohs(ip->ip_off);
+    if ((frag & 0x1fff) != 0 || (frag & 0x2000) != 0) return; // fragments: leave payload alone
+
+    uint8_t proto = ip->ip_p;
+    size_t plen = ntohs(ip->ip_len) - hlen;
+    if ((hlen + plen) > len) plen = len - hlen;
+
+    if (proto == IPPROTO_UDP && plen >= 8) {
+        uint8_t *udp = pkt + hlen;
+        udp[6] = 0; udp[7] = 0;
+        uint32_t sum = 0;
+        sum = NNSum16(pkt + 12, 8, sum);            // src + dst
+        sum += proto;
+        sum += (uint32_t)plen;
+        sum = NNSum16(udp, plen, sum);
+        uint16_t c = NNFold(sum);
+        if (c == 0) c = 0xffff;                      // 0 means "no checksum" in UDP
+        udp[6] = (uint8_t)(c >> 8); udp[7] = (uint8_t)(c & 0xff);
+    } else if (proto == IPPROTO_TCP && plen >= 20) {
+        uint8_t *tcp = pkt + hlen;
+        tcp[16] = 0; tcp[17] = 0;
+        uint32_t sum = 0;
+        sum = NNSum16(pkt + 12, 8, sum);
+        sum += proto;
+        sum += (uint32_t)plen;
+        sum = NNSum16(tcp, plen, sum);
+        uint16_t c = NNFold(sum);
+        tcp[16] = (uint8_t)(c >> 8); tcp[17] = (uint8_t)(c & 0xff);
+    }
+}
+
 static uint32_t NNPickUplinkInterface(void) {
     struct ifaddrs *list = NULL;
     if (getifaddrs(&list) != 0) return 0;
@@ -118,13 +176,15 @@ static uint32_t NNPickUplinkInterface(void) {
     if (data.length < hlen) return;
 
     struct in_addr dst = ip->ip_dst;
+    NSMutableData *fixed = [data mutableCopy];
+    NNFixChecksums(fixed.mutableBytes, fixed.length);
     void (^sendIt)(void) = ^{
         if (gRawSocket < 0) return;
         struct sockaddr_in sa;
         memset(&sa, 0, sizeof(sa));
         sa.sin_family = AF_INET;
         sa.sin_addr = dst;
-        ssize_t n = sendto(gRawSocket, data.bytes, data.length, 0, (struct sockaddr *)&sa, sizeof(sa));
+        ssize_t n = sendto(gRawSocket, fixed.bytes, fixed.length, 0, (struct sockaddr *)&sa, sizeof(sa));
         gDelayedCount++;
         if (n < 0) {
             gConsecutiveSendErrors++;
