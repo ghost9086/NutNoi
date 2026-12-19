@@ -120,11 +120,6 @@ struct RootView: View {
         notice = nil
         SetHUDEnabledBridger(want)
         NNSetDelayEnabled(want)
-        if want {
-            NNStartVPN()
-        } else {
-            NNStopVPN()
-        }
         var tries = 0
         func poll() {
             tries += 1
