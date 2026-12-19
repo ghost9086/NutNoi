@@ -1653,21 +1653,6 @@ int main(int argc, char *argv[])
             // NutNoi probe: dò xem pf/dummynet cấp hệ thống có dùng được không (chỉ ghi nhật ký, không đổi gì)
             NNProbePacketFilter();
 
-            // NutNoi diagnostic: listen for delay-tweak reports from inside Free Fire
-            {
-                static int nnLoadedTok = 0;
-                notify_register_dispatch("com.ghost9086.nutnoi.delayloaded", &nnLoadedTok, dispatch_get_main_queue(), ^(int t) {
-                    FBLog(@"NutNoiDelay: GAME DA LOAD TWEAK");
-                });
-                static int nnHitTok = 0;
-                notify_register_dispatch("com.ghost9086.nutnoi.delayhits", &nnHitTok, dispatch_get_main_queue(), ^(int t) {
-                    uint64_t hits = 0;
-                    if (notify_get_state(nnHitTok, &hits) == 0) {
-                        FBLog(@"NutNoiDelay: so lan gui du lieu bi tre = %@", @(hits));
-                    }
-                });
-            }
-
             // 不走 SpringBoard，自己把 UIKit 支起来
             [UIScreen initialize];
             CFRunLoopGetCurrent();
@@ -1722,11 +1707,6 @@ int main(int argc, char *argv[])
 #endif
                 kill(pid, SIGKILL);
             });
-
-            // NutNoi: gom nhật ký đường hầm ra /tmp. Đặt sau khi cửa sổ/nút đã
-            // lên, và có bắt lỗi bên trong, để dù nó lỗi thì nút nổi vẫn sống.
-            extern void NNCollectTunnelLogs(void);
-            NNCollectTunnelLogs();
 
             CFRunLoopRun();
             FBLog(@"HUD runloop 已退出（不该发生）");

@@ -62,7 +62,6 @@ struct RootView: View {
         }
         .navigationViewStyle(.stack)
         .onAppear {
-            NNCollectTunnelLogs()
             BallSettings.set(64.0, "BallSize")
             BallSettings.set(false, "IdleDim")
             running = IsHUDEnabledBridger()
