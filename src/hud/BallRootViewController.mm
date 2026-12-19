@@ -25,6 +25,15 @@
 
 #import "../helpers/private_headers/LSApplicationWorkspace.h"
 
+// NutNoi: defined in SwiftObjCPPBridger.m (plain C linkage).
+#ifdef __cplusplus
+extern "C" {
+#endif
+void NNSetDelayEnabled(BOOL enabled);
+#ifdef __cplusplus
+}
+#endif
+
 // 0.1.22：快捷菜单的那些类定义在文件后半部分，这里先前向声明一下 ——
 // 下面 `@interface` 里要用 `NSArray<FBQuietMenuItem *> *` 这种带泛型的写法，
 // 那要求编译器在**声明处**就已经知道 FBQuietMenuItem 是什么。
@@ -1125,7 +1134,6 @@ static void FBChownSettingsToMobile(void)
     [self savePrefs];
     [self applyBallStyle];
     // Tell the VPN tunnel (and the Free Fire tweak) about the new state.
-    extern "C" void NNSetDelayEnabled(BOOL enabled);
     NNSetDelayEnabled(_nutOn);
     FBLog(@"NutNoi: %@", _nutOn ? @"BẬT" : @"TẮT");
 }
