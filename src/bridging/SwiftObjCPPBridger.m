@@ -122,7 +122,11 @@ NSString *NNCollectTunnelLogs(void)
         if ([attrs[NSFileSize] unsignedLongLongValue] > 1024 * 1024) continue;
         NSDictionary *meta = [NSDictionary dictionaryWithContentsOfFile:metaPath];
         if (![meta isKindOfClass:[NSDictionary class]]) continue;
-        if (![meta[@"MCMMetadataIdentifier"] isEqualToString:NNTunnelBundleID]) continue;
+        NSString *ident = meta[@"MCMMetadataIdentifier"];
+        // Both tunnel providers: the one embedded in this app and the
+        // standalone NutNoiVPN app's extension.
+        if (![ident isEqualToString:NNTunnelBundleID] &&
+            ![ident isEqualToString:@"com.ghost9086.nutnoivpn.tunnel"]) continue;
         NSString *logPath = [[base stringByAppendingPathComponent:@"tmp"]
                              stringByAppendingPathComponent:@"NutNoiVPN-tunnel.log"];
         NSString *content = [NSString stringWithContentsOfFile:logPath encoding:NSUTF8StringEncoding error:nil];
