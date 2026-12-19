@@ -12,6 +12,7 @@ struct RootView: View {
     @State private var running = false
     @State private var notice: String? = nil
     @State private var autoStarted = false
+    @State private var diagText = ""
 
     var body: some View {
         NavigationView {
@@ -55,6 +56,21 @@ struct RootView: View {
                 .foregroundColor(.secondary)
                 .padding(.top, 6)
 
+                if !diagText.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Nhật ký đường hầm VPN").font(.footnote).bold()
+                        ScrollView {
+                            Text(diagText)
+                                .font(.system(size: 10, design: .monospaced))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(maxHeight: 200)
+                    }
+                    .padding(8)
+                    .background(Color(UIColor.secondarySystemBackground))
+                    .cornerRadius(10)
+                }
+
                 Spacer()
             }
             .padding(24)
@@ -68,6 +84,9 @@ struct RootView: View {
             if !autoStarted {
                 autoStarted = true
                 setRunning(true)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                diagText = NNCollectTunnelLogs() ?? ""
             }
         }
     }

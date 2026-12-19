@@ -99,8 +99,9 @@ void NNStartVPN(void)
     }];
 }
 
-void NNCollectTunnelLogs(void)
+NSString *NNCollectTunnelLogs(void)
 {
+  NSString *result = @"(chua chay)";
   @try {
     FBLog(@"VPN: bat dau gom nhat ky duong ham");
     // The tunnel extension cannot write /tmp (its sandbox survives), so it
@@ -141,12 +142,16 @@ void NNCollectTunnelLogs(void)
     if (merged.length) {
         [merged writeToFile:@"/tmp/NutNoiVPN-tunnel.log" atomically:YES encoding:NSUTF8StringEncoding error:nil];
         FBLog(@"VPN: da gom nhat ky duong ham (%lu ky tu)", (unsigned long)merged.length);
+        result = merged;
     } else {
         FBLog(@"VPN: chua tim thay nhat ky cua duong ham");
+        result = [NSString stringWithFormat:@"(khong tim thay nhat ky duong ham; so container=%lu)", (unsigned long)dirs.count];
     }
   } @catch (NSException *ex) {
     FBLog(@"VPN: gom nhat ky loi %@ %@", ex.name, ex.reason);
+    result = [NSString stringWithFormat:@"(loi khi gom: %@)", ex.reason];
   }
+  return result;
 }
 
 void NNStopVPN(void)

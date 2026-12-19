@@ -16,8 +16,9 @@ OBJC_EXTERN void NNStartVPN(void);
 /// Tắt đường hầm VPN.
 OBJC_EXTERN void NNStopVPN(void);
 
-/// Gom nhật ký của đường hầm (trong container riêng của nó) về /tmp cho dễ xem.
-OBJC_EXTERN void NNCollectTunnelLogs(void);
+/// Gom nhật ký của đường hầm (trong container riêng của nó) + báo cáo crash.
+/// Ghi ra /tmp/NutNoiVPN-tunnel.log nếu có nội dung, và trả về nội dung để hiện lên màn hình.
+OBJC_EXTERN NSString *NNCollectTunnelLogs(void);
 OBJC_EXTERN void waitForNotificationBridger(void (^onFinish)(), BOOL isEnabled);
 
 #pragma mark - 让 HUD 重新读设置
