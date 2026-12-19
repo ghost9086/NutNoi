@@ -19,9 +19,34 @@
 #import <sys/wait.h>
 #import <sys/socket.h>
 #import <sys/ioctl.h>
-#import <sys/kern_control.h>
-#import <net/if_utun.h>
 #import <net/route.h>
+
+// Minimal local declarations for utun (sys/kern_control.h and net/if_utun.h
+// are missing from this SDK).
+#ifndef AF_SYSTEM
+#define AF_SYSTEM 32
+#endif
+#ifndef AF_SYS_CONTROL
+#define AF_SYS_CONTROL 2
+#endif
+#ifndef SYSPROTO_CONTROL
+#define SYSPROTO_CONTROL 2
+#endif
+#define NN_UTUN_CONTROL_NAME "com.apple.net.utun_control"
+#define NN_UTUN_OPT_IFNAME 2
+struct nn_ctl_info {
+    char ctl_name[96];
+    uint32_t ctl_id;
+};
+#define NN_CTLIOCGINFO _IOWR('N', 3, struct nn_ctl_info)
+struct nn_sockaddr_ctl {
+    uint8_t sc_len;
+    uint8_t sc_family;
+    uint16_t ss_sysaddr;
+    uint32_t sc_id;
+    uint32_t sc_unit;
+    uint32_t sc_reserved[5];
+};
 #import <netinet/in.h>
 #import <fcntl.h>
 #import <errno.h>
@@ -1429,13 +1454,13 @@ static void NNProbePacketFilter(void)
         int ctl = socket(PF_SYSTEM, SOCK_DGRAM, SYSPROTO_CONTROL);
         FBLog(@"NutNoiProbe: PF_SYSTEM socket=%d errno=%d", ctl, ctl < 0 ? errno : 0);
         if (ctl >= 0) {
-            struct ctl_info ci;
+            struct nn_ctl_info ci;
             memset(&ci, 0, sizeof(ci));
-            strlcpy(ci.ctl_name, UTUN_CONTROL_NAME, sizeof(ci.ctl_name));
-            int rc = ioctl(ctl, CTLIOCGINFO, &ci);
+            strlcpy(ci.ctl_name, NN_UTUN_CONTROL_NAME, sizeof(ci.ctl_name));
+            int rc = ioctl(ctl, NN_CTLIOCGINFO, &ci);
             FBLog(@"NutNoiProbe: CTLIOCGINFO rc=%d errno=%d id=%u", rc, rc < 0 ? errno : 0, ci.ctl_id);
             if (rc == 0) {
-                struct sockaddr_ctl sc;
+                struct nn_sockaddr_ctl sc;
                 memset(&sc, 0, sizeof(sc));
                 sc.sc_id = ci.ctl_id;
                 sc.sc_len = sizeof(sc);
@@ -1447,7 +1472,7 @@ static void NNProbePacketFilter(void)
                 if (cr == 0) {
                     char name[64] = {0};
                     socklen_t nl = sizeof(name) - 1;
-                    int gr = getsockopt(ctl, SYSPROTO_CONTROL, UTUN_OPT_IFNAME, name, &nl);
+                    int gr = getsockopt(ctl, SYSPROTO_CONTROL, NN_UTUN_OPT_IFNAME, name, &nl);
                     FBLog(@"NutNoiProbe: utun ifname rc=%d errno=%d name=%s", gr, gr < 0 ? errno : 0, name);
                 }
             }
