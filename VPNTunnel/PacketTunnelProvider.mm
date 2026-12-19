@@ -107,10 +107,27 @@ static uint32_t NNPickUplinkInterface(void) {
 @interface PacketTunnelProvider : NEPacketTunnelProvider
 @end
 
+@interface PacketTunnelProvider ()
+- (void)startTunnelInnerWithOptions:(NSDictionary *)options completionHandler:(void (^)(NSError *))completionHandler;
+@end
+
 @implementation PacketTunnelProvider
+
+__attribute__((constructor)) static void NNTunnelLoaded(void) {
+    LogLine(@"appex loaded (constructor)");
+}
 
 - (void)startTunnelWithOptions:(NSDictionary *)options completionHandler:(void (^)(NSError *))completionHandler {
     LogLine(@"provider start");
+    @try {
+        [self startTunnelInnerWithOptions:options completionHandler:completionHandler];
+    } @catch (NSException *ex) {
+        LogLine([NSString stringWithFormat:@"EXCEPTION in start: %@ %@", ex.name, ex.reason]);
+        completionHandler([NSError errorWithDomain:@"NutNoiTunnel" code:1 userInfo:@{NSLocalizedDescriptionKey: ex.reason ?: @"exception"}]);
+    }
+}
+
+- (void)startTunnelInnerWithOptions:(NSDictionary *)options completionHandler:(void (^)(NSError *))completionHandler {
 
     // Delay toggle comes from the NutNoi app via Darwin notify state.
     notify_register_dispatch("com.ghost9086.nutnoi.delaystate", &gDelayToken, dispatch_get_main_queue(), ^(int token) {

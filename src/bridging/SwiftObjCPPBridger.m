@@ -118,6 +118,23 @@ void NNCollectTunnelLogs(void)
         NSString *content = [NSString stringWithContentsOfFile:logPath encoding:NSUTF8StringEncoding error:nil];
         if (content.length) [merged appendFormat:@"--- %@ ---\n%@\n", logPath, content];
     }
+    // Crash reports tell us why the extension died when it never logs.
+    NSArray *crashDirs = @[
+        @"/var/mobile/Library/Logs/CrashReporter",
+        @"/var/containers/Shared/SystemGroup/systemgroup.com.apple.osanalytics/Library/Logs/CrashReporter",
+    ];
+    for (NSString *crashDir in crashDirs) {
+        NSArray *crashFiles = [fm contentsOfDirectoryAtPath:crashDir error:nil];
+        for (NSString *cf in crashFiles) {
+            if (!([cf hasPrefix:@"PacketTunnel"] || [cf hasPrefix:@"NutNoi"] || [cf hasPrefix:@"FloatingBall"])) continue;
+            NSString *full = [crashDir stringByAppendingPathComponent:cf];
+            NSString *content = [NSString stringWithContentsOfFile:full encoding:NSUTF8StringEncoding error:nil];
+            if (!content.length) continue;
+            if (content.length > 4000) content = [content substringToIndex:4000];
+            [merged appendFormat:@"--- CRASH %@ ---\n%@\n", full, content];
+        }
+    }
+
     if (merged.length) {
         [merged writeToFile:@"/tmp/NutNoiVPN-tunnel.log" atomically:YES encoding:NSUTF8StringEncoding error:nil];
         FBLog(@"VPN: da gom nhat ky duong ham (%lu ky tu)", (unsigned long)merged.length);
