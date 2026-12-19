@@ -1292,7 +1292,31 @@ static void NNInstallDelayFiles(void)
     }
     FBLog(@"NutNoiDelay: /var/jb symlink -> %@", jbTarget ? jbTarget : @"(khong co)");
 
+    // RootHide: jbroot is a randomly named dir ".jbroot-<16 hex>" under
+    // /var/containers/Bundle/Application (see libroothide common.h/init.c).
+    // Validate the jbrand checksum byte the same way libroothide does.
+    NSString *roothideRoot = nil;
+    {
+        NSArray *entries = [fm contentsOfDirectoryAtPath:@"/var/containers/Bundle/Application" error:nil];
+        for (NSString *name in entries) {
+            if ([name hasPrefix:@".jbroot-"] && name.length == 24) {
+                NSString *hex = [name substringFromIndex:8];
+                uint64_t value = strtoull(hex.UTF8String, NULL, 16);
+                uint8_t check = (uint8_t)((value >> 8) ^ (value >> 16) ^ (value >> 24) ^ (value >> 32) ^ (value >> 40) ^ (value >> 48) ^ (value >> 56));
+                if (check == (uint8_t)value) {
+                    roothideRoot = [@"/var/containers/Bundle/Application" stringByAppendingPathComponent:name];
+                    break;
+                }
+            }
+        }
+        FBLog(@"NutNoiDelay: roothide jbroot scan -> %@", roothideRoot ? roothideRoot : @"(khong co)");
+    }
+
     NSMutableArray *dirs = [NSMutableArray array];
+    if (roothideRoot) {
+        [dirs addObject:[roothideRoot stringByAppendingString:@"/Library/MobileSubstrate/DynamicLibraries"]];
+        [dirs addObject:[roothideRoot stringByAppendingString:@"/usr/lib/tweakinject"]];
+    }
     [dirs addObject:@"/var/jb/Library/MobileSubstrate/DynamicLibraries"];
     [dirs addObject:@"/var/jb/usr/lib/tweakinject"];
     if (jbTarget.length > 0) {
