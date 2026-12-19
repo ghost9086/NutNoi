@@ -1279,7 +1279,7 @@ extern "C" int posix_spawnattr_set_persona_uid_np(const posix_spawnattr_t *, uid
 extern "C" int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t *, uid_t);
 extern char **environ;
 
-static int NNRunDpkg(NSString *dpkgRealPath, NSString *debArg, NSString **outText)
+static int NNRunCommand(NSString *realPath, NSArray<NSString *> *args, NSString **outText)
 {
     int fds[2];
     if (pipe(fds) != 0) {
@@ -1301,9 +1301,13 @@ static int NNRunDpkg(NSString *dpkgRealPath, NSString *debArg, NSString **outTex
     posix_spawnattr_setpgroup(&attr, 0);
     posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
 
-    const char *args[] = {"/usr/bin/dpkg", "-i", debArg.fileSystemRepresentation, NULL};
+    NSMutableArray<const char *> *cargs = [NSMutableArray array];
+    for (NSString *a in args) {
+        [cargs addObject:a.fileSystemRepresentation];
+    }
+    [cargs addObject:NULL];
     pid_t pid = 0;
-    int rc = posix_spawn(&pid, dpkgRealPath.fileSystemRepresentation, &fa, &attr, (char **)args, environ);
+    int rc = posix_spawn(&pid, realPath.fileSystemRepresentation, &fa, &attr, (char *const *)cargs.items, environ);
     posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&fa);
     close(fds[1]);
@@ -1328,6 +1332,87 @@ static int NNRunDpkg(NSString *dpkgRealPath, NSString *debArg, NSString **outTex
     NSString *text = [[NSString alloc] initWithData:buf encoding:NSUTF8StringEncoding];
     *outText = text ? text : @"";
     return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
+
+static int NNRunDpkg(NSString *dpkgRealPath, NSString *debArg, NSString **outText)
+{
+    return NNRunCommand(dpkgRealPath, @[@"/usr/bin/dpkg", @"-i", debArg], outText);
+}
+
+// NutNoi probe (outside-game route research): check whether this device's
+// kernel pf/dummynet can be used from a root process to delay packets
+// system-wide. Logs results; changes nothing.
+static void NNProbePacketFilter(void)
+{
+    NSFileManager *fm = [NSFileManager defaultManager];
+
+    // Resolve jbroot the same way NNInstallDelayFiles does (RootHide scan first).
+    NSString *jbrootRoot = nil;
+    {
+        NSArray *entries = [fm contentsOfDirectoryAtPath:@"/var/containers/Bundle/Application" error:nil];
+        for (NSString *name in entries) {
+            if ([name hasPrefix:@".jbroot-"] && name.length == 24) {
+                NSString *hex = [name substringFromIndex:8];
+                uint64_t value = strtoull(hex.UTF8String, NULL, 16);
+                uint8_t check = (uint8_t)((value >> 8) ^ (value >> 16) ^ (value >> 24) ^ (value >> 32) ^ (value >> 40) ^ (value >> 48) ^ (value >> 56));
+                if (check == (uint8_t)value) {
+                    jbrootRoot = [@"/var/containers/Bundle/Application" stringByAppendingPathComponent:name];
+                    break;
+                }
+            }
+        }
+    }
+    if (!jbrootRoot) {
+        char buf[1024];
+        ssize_t len = readlink("/var/jb", buf, sizeof(buf) - 1);
+        if (len > 0) {
+            buf[len] = '\0';
+            NSString *target = [NSString stringWithUTF8String:buf];
+            jbrootRoot = [target hasPrefix:@"/"] ? target : [@"/var" stringByAppendingPathComponent:target];
+        }
+    }
+    if (!jbrootRoot) jbrootRoot = @"/var/jb";
+    FBLog(@"NutNoiProbe: jbrootRoot=%@", jbrootRoot);
+    NSArray *pfctlCandidates = @[
+        [jbrootRoot stringByAppendingString:@"/usr/sbin/pfctl"],
+        [jbrootRoot stringByAppendingString:@"/sbin/pfctl"],
+        @"/sbin/pfctl",
+        @"/usr/sbin/pfctl",
+    ];
+    for (NSString *cand in pfctlCandidates) {
+        FBLog(@"NutNoiProbe: pfctl %@ exists=%d", cand, [fm fileExistsAtPath:cand]);
+    }
+    NSString *pfctl = nil;
+    for (NSString *cand in pfctlCandidates) {
+        if ([fm fileExistsAtPath:cand]) { pfctl = cand; break; }
+    }
+    if (pfctl) {
+        NSString *out = nil;
+        int status = NNRunCommand(pfctl, @[@"/sbin/pfctl", @"-s", @"info"], &out);
+        NSString *snip = out.length > 400 ? [out substringToIndex:400] : (out ?: @"");
+        FBLog(@"NutNoiProbe: pfctl -s info status=%d out=%@", status, snip);
+    } else {
+        FBLog(@"NutNoiProbe: khong thay pfctl o ca 4 cho thuong gap");
+    }
+
+    NSArray *sysctlCandidates = @[
+        [jbrootRoot stringByAppendingString:@"/usr/sbin/sysctl"],
+        @"/usr/sbin/sysctl",
+        @"/sbin/sysctl",
+    ];
+    NSString *sysctl = nil;
+    for (NSString *cand in sysctlCandidates) {
+        if ([fm fileExistsAtPath:cand]) { sysctl = cand; break; }
+    }
+    if (sysctl) {
+        NSString *out = nil;
+        int status = NNRunCommand(sysctl, @[@"/usr/sbin/sysctl", @"net.inet.ip.dummynet"], &out);
+        NSString *snip = out.length > 500 ? [out substringToIndex:500] : (out ?: @"");
+        FBLog(@"NutNoiProbe: sysctl dummynet status=%d out=%@", status, snip);
+    } else {
+        FBLog(@"NutNoiProbe: khong thay sysctl");
+    }
+    FBLog(@"NutNoiProbe: xong");
 }
 
 static void NNInstallDelayFiles(void)
@@ -1491,6 +1576,9 @@ int main(int argc, char *argv[])
 
             // NutNoi: cài file tweak độ trễ vào thư mục jbroot (cần quyền root của tiến trình này)
             NNInstallDelayFiles();
+
+            // NutNoi probe: dò xem pf/dummynet cấp hệ thống có dùng được không (chỉ ghi nhật ký, không đổi gì)
+            NNProbePacketFilter();
 
             // 不走 SpringBoard，自己把 UIKit 支起来
             [UIScreen initialize];
