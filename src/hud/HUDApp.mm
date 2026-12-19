@@ -19,8 +19,6 @@
 #import <sys/wait.h>
 #import <sys/socket.h>
 #import <sys/ioctl.h>
-#import <net/route.h>
-
 // Minimal local declarations for utun (sys/kern_control.h and net/if_utun.h
 // are missing from this SDK).
 #ifndef AF_SYSTEM
