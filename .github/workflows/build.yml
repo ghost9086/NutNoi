@@ -52,6 +52,36 @@ jobs:
           rm -rf $GITHUB_WORKSPACE/theos/sdks
           echo "THEOS=$GITHUB_WORKSPACE/theos" >> $GITHUB_ENV
 
+      - name: Restore additional SDKs
+        id: cached-sdks-restore
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.THEOS }}/sdks
+          key: ${{ runner.os }}-sdks-${{ env.XCODE_VERSION }}
+
+      - if: ${{ steps.cached-sdks-restore.outputs.cache-hit != 'true' }}
+        name: Checkout theos/sdks
+        uses: actions/checkout@v4
+        with:
+          repository: theos/sdks
+          ref: master
+          path: ${{ env.THEOS }}/sdks
+
+      - if: ${{ steps.cached-sdks-restore.outputs.cache-hit != 'true' }}
+        name: Save SDKs
+        id: cached-sdks-save
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.THEOS }}/sdks
+          key: ${{ steps.cached-sdks-restore.outputs.cache-primary-key }}
+
+      - name: Copy private frameworks into Xcode SDK
+        run: |
+          SDK_PATH="$(xcrun --sdk iphoneos --show-sdk-path)"
+          sudo cp -R "$THEOS/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks/." "$SDK_PATH/System/Library/PrivateFrameworks/"
+          sudo cp -R "$THEOS/sdks/iPhoneOS16.5.sdk/System/Library/Frameworks/IOKit.framework" "$SDK_PATH/System/Library/Frameworks/" || true
+          rm -rf "$THEOS/sdks"
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
