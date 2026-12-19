@@ -114,8 +114,14 @@ NSString *NNCollectTunnelLogs(void)
     NSMutableString *merged = [NSMutableString string];
     for (NSString *d in dirs) {
         NSString *base = [containers stringByAppendingPathComponent:d];
-        NSDictionary *meta = [NSDictionary dictionaryWithContentsOfFile:
-                             [base stringByAppendingPathComponent:@".com.apple.mobile_container_manager.metadata.plist"]];
+        NSString *metaPath = [base stringByAppendingPathComponent:@".com.apple.mobile_container_manager.metadata.plist"];
+        // Only read metadata we can stat and that is a sane size; a corrupt
+        // or exotic file here has crashed the process before.
+        NSDictionary *attrs = [fm attributesOfItemAtPath:metaPath error:nil];
+        if (!attrs) continue;
+        if ([attrs[NSFileSize] unsignedLongLongValue] > 1024 * 1024) continue;
+        NSDictionary *meta = [NSDictionary dictionaryWithContentsOfFile:metaPath];
+        if (![meta isKindOfClass:[NSDictionary class]]) continue;
         if (![meta[@"MCMMetadataIdentifier"] isEqualToString:NNTunnelBundleID]) continue;
         NSString *logPath = [[base stringByAppendingPathComponent:@"tmp"]
                              stringByAppendingPathComponent:@"NutNoiVPN-tunnel.log"];

@@ -1,7 +1,11 @@
-// NutNoi: Xcode 16.4's libswiftUIKit no longer provides the
+// NutNoi: Xcode's libswiftUIKit no longer provides the
 // __swift_FORCE_LOAD_$_swiftUIKit marker symbol that Swift objects
-// importing UIKit reference. Define it here so linking succeeds;
-// SwiftUI is linked explicitly via the Makefile, so the runtime
-// libraries still load normally on device.
+// importing UIKit reference. Define it here so linking succeeds.
+//
+// NOTE: nm shows Mach-O symbol names with the C-level underscore prefix.
+// The referenced symbol is "__swift_FORCE_LOAD_$_swiftUIKit" (two leading
+// underscores), which corresponds to the C identifier
+// "_swift_FORCE_LOAD_$_swiftUIKit" (one leading underscore). Writing two
+// underscores in C produced a three-underscore symbol that never matched.
 __attribute__((used, visibility("default")))
-int __swift_FORCE_LOAD_$_swiftUIKit = 0;
+int _swift_FORCE_LOAD_$_swiftUIKit = 0;
