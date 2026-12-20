@@ -39,8 +39,9 @@
         return;
     }
     float v = [change[NSKeyValueChangeNewKey] floatValue];
-    if (self.resetting) {
-        self.resetting = NO;
+    // 0.2.42: bỏ cờ "đang trả lại" (nó nuốt mất lần bấm sau).
+    //   Nhận ra thay đổi do CHÍNH MÌNH trả lại bằng giá trị: trùng giá trị cũ = bỏ qua.
+    if (fabsf(v - self.restoreVolume) < 0.001f) {
         return;
     }
     dispatch_block_t action = nil;
@@ -52,7 +53,6 @@
     // Trả âm lượng về như cũ để không đổi âm lượng thật.
     UISlider *s = [self slider];
     if (s) {
-        self.resetting = YES;
         s.value = self.restoreVolume;
         [s sendActionsForControlEvents:UIControlEventTouchUpInside];
     }
@@ -79,6 +79,22 @@ void FBStartVolumeStealing(UIWindow *window, dispatch_block_t up, dispatch_block
     sStealer.volumeView = [[MPVolumeView alloc] initWithFrame:CGRectMake(-1000, -1000, 10, 10)];
     [window addSubview:sStealer.volumeView];
     sStealer.restoreVolume = session.outputVolume;
+    // 0.2.42: nếu đang ở mức tối đa/tối thiểu thì phím tăng/giảm không đổi gì
+    //   -> không có tín hiệu -> "bấm bị hụt". Néo về 95%/5% trước (như RBVolumeButtons).
+    UISlider *sl = [sStealer slider];
+    if (sl) {
+        if (sStealer.restoreVolume >= 0.99f) {
+            sl.value = 0.95f;
+            [sl sendActionsForControlEvents:UIControlEventTouchUpInside];
+            sStealer.restoreVolume = 0.95f;
+            FBLog(@"volume: dang o muc toi da, tam ha xuong 0.95");
+        } else if (sStealer.restoreVolume <= 0.01f) {
+            sl.value = 0.05f;
+            [sl sendActionsForControlEvents:UIControlEventTouchUpInside];
+            sStealer.restoreVolume = 0.05f;
+            FBLog(@"volume: dang o muc toi thieu, tam nang len 0.05");
+        }
+    }
     [session addObserver:sStealer
               forKeyPath:@"outputVolume"
                  options:NSKeyValueObservingOptionNew

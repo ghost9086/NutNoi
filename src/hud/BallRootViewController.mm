@@ -1030,6 +1030,7 @@ static void FBChownSettingsToMobile(void)
                 BallRootViewController *me = weakSelf;
                 if (!me) return;
                 [me setFreezeSource:0 on:YES];
+                [me startFreezeAutoOff];   // 0.2.42: cũng tự tắt sau 2,5s
                 FBLog(@"NutNoi: PHIM AM LUONG tang -> bat lag");
             });
         }, ^{
@@ -1037,6 +1038,7 @@ static void FBChownSettingsToMobile(void)
                 BallRootViewController *me = weakSelf;
                 if (!me) return;
                 [me setFreezeSource:0 on:NO];
+                [me stopFreezeAutoOff];
                 FBLog(@"NutNoi: PHIM AM LUONG giam -> tat lag");
             });
         });
@@ -1501,14 +1503,27 @@ forControlEvents:UIControlEventTouchUpInside];
     [self setFreezeSource:0 on:makeOn];
     FBLog(@"NutNoi: nut FREEZE cham -> %@", makeOn ? @"ON" : @"OFF");
 
+    if (makeOn) {
+        [self startFreezeAutoOff];
+    } else {
+        [self stopFreezeAutoOff];
+    }
+}
+
+// NutNoi 0.2.42: dùng chung cho cả nút trên màn hình LẪN phím âm lượng.
+- (void)startFreezeAutoOff
+{
+    [_freezeAutoOffTimer invalidate];
+    _freezeAutoOffTimer = [NSTimer scheduledTimerWithTimeInterval:2.5
+                                                          target:self
+                                                        selector:@selector(nnFreezeAutoOff)
+                                                        userInfo:nil repeats:NO];
+}
+
+- (void)stopFreezeAutoOff
+{
     [_freezeAutoOffTimer invalidate];
     _freezeAutoOffTimer = nil;
-    if (makeOn) {
-        _freezeAutoOffTimer = [NSTimer scheduledTimerWithTimeInterval:2.5
-                                                              target:self
-                                                            selector:@selector(nnFreezeAutoOff)
-                                                            userInfo:nil repeats:NO];
-    }
 }
 
 - (void)nnFreezeAutoOff
