@@ -785,7 +785,33 @@ static void FBChownSettingsToMobile(void)
 
 - (CGRect)screenBounds
 {
-    return [UIScreen mainScreen].bounds;
+    // NutNoi 0.2.17: xoay ngang thì nút cũng theo.
+    //   HUD là tiến trình nền, UIScreen.bounds không tự đổi theo hướng máy,
+    //   nên tự hoán đổi rộng/cao khi máy đang nằm ngang.
+    CGRect b = [UIScreen mainScreen].bounds;
+    BOOL landscape = UIDeviceOrientationIsLandscape([UIDevice currentDevice].orientation);
+    if (landscape && b.size.height > b.size.width) {
+        return CGRectMake(0, 0, b.size.height, b.size.width);
+    }
+    if (!landscape && b.size.width > b.size.height) {
+        return CGRectMake(0, 0, b.size.height, b.size.width);
+    }
+    return b;
+}
+
+// NutNoi 0.2.17: khi quay máy, đưa cửa sổ về đúng khung màn hình mới
+// và kéo các nút về trong khung (không để nút nằm ngoài màn hình ngang).
+- (void)nnOrientationChanged:(NSNotification *)note
+{
+    CGRect sb = [self screenBounds];
+    UIWindow *w = self.view.window;
+    if (w) w.frame = sb;
+    self.view.frame = sb;
+    [self applyLayout];
+    if (_freezeBall) _freezeBall.center = [self clampedCenter:_freezeBall.center];
+    if (_ghostBall) _ghostBall.center = [self clampedCenter:_ghostBall.center];
+    [self updatePassThroughRegion];
+    FBLog(@"NutNoi: xoay man hinh -> %.0fx%.0f", sb.size.width, sb.size.height);
 }
 
 - (CGPoint)defaultCenter
@@ -918,6 +944,13 @@ static void FBChownSettingsToMobile(void)
         FBLog(@"收到「设置变了」通知，重读");
         [self reloadSettings];
     });
+
+    // NutNoi 0.2.17: quay ngang/dọc -> nút theo màn hình.
+    [[UIDevice currentDevice] beginGeneratingDeviceOrientationNotifications];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(nnOrientationChanged:)
+                                                 name:UIDeviceOrientationDidChangeNotification
+                                               object:nil];
 
     // 0.1.14：「关于」页的「自喂测试」按钮 —— 绕过 HID 检测层，直接往球心喂一次点击。
     int tapToken;
