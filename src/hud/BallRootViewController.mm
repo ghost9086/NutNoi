@@ -1169,11 +1169,7 @@ static void FBChownSettingsToMobile(void)
     BOOL on = [self isFreezeReallyOn];
     if (_freezeBall) {
         _freezeBall.backgroundColor = on ? onColor : offColor;
-        if (_freezeLatch) {
-            _freezeBallLabel.text = _freezeLatchOn ? @"FRZ\nLOCK" : @"FRZ\nTAP";
-        } else {
-            _freezeBallLabel.text = on ? @"FRZ\nON" : @"FRZ\nHOLD";
-        }
+        _freezeBallLabel.text = on ? @"FRZ\nON" : @"FRZ\nHOLD";
     }
     if (_freezePopupBtn) {
         _freezePopupBtn.backgroundColor = _freezePopupOn ? onColor : offColor;
@@ -1319,18 +1315,17 @@ forControlEvents:UIControlEventTouchUpInside];
     _freezeBallLabel.userInteractionEnabled = NO;
     [_freezeBall addSubview:_freezeBallLabel];
 
-    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc]
-        initWithTarget:self action:@selector(nnFreezeTapped:)];
+    // NutNoi 0.2.2: đơn giản hóa theo yêu cầu người dùng.
+    //   · UILongPress giữ vai trò "giữ để bật Freeze" (không còn đổi chế độ).
+    //   · Pan = kéo nút đi chỗ khác.
+    //   · Tap = không làm gì (tránh bật/tắt nhầm khi chỉ chạm).
     UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc]
         initWithTarget:self action:@selector(nnFreezePan:)];
     UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc]
-        initWithTarget:self action:@selector(nnFreezeLongPressed:)];
-    lp.minimumPressDuration = 0.7;
-    lp.allowableMovement = 24.0;
-    // Kéo thắng giữ lâu khi tay đi xa; chạm chỉ ăn khi không kéo, không giữ.
-    [tap requireGestureRecognizerToFail:pan];
-    [tap requireGestureRecognizerToFail:lp];
-    [_freezeBall addGestureRecognizer:tap];
+        initWithTarget:self action:@selector(nnFreezeHold:)];
+    lp.minimumPressDuration = 0.15;   // giữ ngắn là bật, nhả là tắt
+    lp.allowableMovement = 20.0;
+    [lp requireGestureRecognizerToFail:pan]; // đang kéo thì không tính là giữ
     [_freezeBall addGestureRecognizer:pan];
     [_freezeBall addGestureRecognizer:lp];
 
@@ -1340,32 +1335,19 @@ forControlEvents:UIControlEventTouchUpInside];
     FBLog(@"NutNoi: nut FRZ rieng tai %@", NSStringFromCGRect(_freezeBall.frame));
 }
 
-// Giữ lâu 0.7s = đổi chế độ nút FRZ (HOLD <-> LOCK). Không gửi lệnh gì sang PC.
-- (void)nnFreezeLongPressed:(UILongPressGestureRecognizer *)g
-{
-    if (g.state != UIGestureRecognizerStateBegan) return;
-    _freezeLongFired = YES;
-    // Đang giữ thì nhả Freeze ra trước cho sạch, rồi đổi chế độ.
-    if (_freezeHoldActive) [self setFreezeSource:0 on:NO];
-    _freezeLatch = !_freezeLatch;
-    _prefs[@"FreezeLatch"] = @(_freezeLatch);
-    [self savePrefs];
-    FBLog(@"NutNoi: FRZ chuyen che do %@", _freezeLatch ? @"LOCK (cham)" : @"HOLD (giu)");
-    [self updateFreezeLooks];
-}
-
-// Chạm (không kéo, không giữ lâu):
-//   - HOLD: bật Freeze luôn (vì chạm thường rất ngắn, giữ mới là chính)
-//   - LOCK: đảo trạng thái khóa
-- (void)nnFreezeTapped:(UITapGestureRecognizer *)g
+// NutNoi 0.2.2: GIỮ nút FRZ = bật Freeze, NHẢ = tắt. Chỉ có một kiểu duy nhất.
+- (void)nnFreezeHold:(UILongPressGestureRecognizer *)g
 {
     [self noteUserActivity];
-    if (_freezeLatch) {
-        [self setFreezeSource:1 on:!_freezeLatchOn];
-    } else {
-        [self setFreezeSource:0 on:!_freezeHoldActive];
+    if (g.state == UIGestureRecognizerStateBegan) {
+        [self setFreezeSource:0 on:YES];
+        FBLog(@"NutNoi: FRZ giu -> ON");
+    } else if (g.state == UIGestureRecognizerStateEnded ||
+               g.state == UIGestureRecognizerStateCancelled ||
+               g.state == UIGestureRecognizerStateFailed) {
+        [self setFreezeSource:0 on:NO];
+        FBLog(@"NutNoi: FRZ nha -> OFF");
     }
-    FBLog(@"NutNoi: FRZ cham -> %@", [self isFreezeReallyOn] ? @"ON" : @"OFF");
 }
 
 - (void)nnFreezePan:(UIPanGestureRecognizer *)g
@@ -1506,10 +1488,11 @@ forControlEvents:UIControlEventTouchUpInside];
         return;
     }
 
-    // NutNoi: chạm cầu chính = mở/đóng popup TELE / GHOST / FREEZE.
-    // (Freeze giữ-thả nằm ở nút FRZ riêng; cầu chính không còn tự bật Freeze nữa.)
-    [self toggleCluster];
-    FBLog(@"NutNoi: popup %@", _clusterOpen ? @"MO" : @"DONG");
+    // NutNoi 0.2.2 (người dùng yêu cầu "xóa cái bật tắt, chỉnh trong ứng dụng"):
+    //   bỏ popup TELE / GHOST / FREEZE khỏi màn hình nổi.
+    //   Chạm cầu chính = mở app NutNoi để chỉnh các công tắc ở đó.
+    FBLog(@"NutNoi: cham cau chinh -> mo app NutNoi");
+    [self performTargetKey:@"app:com.ghost9086.nutnoi"];
 }
 
 /// 手势（单击 / 双击 / 长按）触发动作时的统一入口。
@@ -2067,12 +2050,11 @@ forControlEvents:UIControlEventTouchUpInside];
     if (side <= 0.0) side = [self ballSize];
     _ball.layer.cornerRadius = side / 2.0;
     _ball.layer.borderWidth = 3.0;
-    _ball.backgroundColor = _clusterOpen
-        ? [UIColor colorWithRed:0.13 green:0.68 blue:0.30 alpha:0.97]
-        : [UIColor colorWithRed:0.15 green:0.45 blue:0.85 alpha:0.97];
+    _ball.backgroundColor = [UIColor colorWithRed:0.15 green:0.45 blue:0.85 alpha:0.97];
     _ball.layer.borderColor = [UIColor whiteColor].CGColor;
     if (_stateLabel) {
-        _stateLabel.text = _nutLinkOK ? @"MENU" : @"MENU?";
+        // 0.2.2: chạm cầu chính = mở app NutNoi (popup bật/tắt đã bỏ).
+        _stateLabel.text = @"APP";
         _stateLabel.textColor = [UIColor whiteColor];
         _stateLabel.font = [UIFont boldSystemFontOfSize:13.0];
     }

@@ -1,5 +1,50 @@
 import SwiftUI
 import UIKit
+import Darwin
+
+/// Gửi MỘT dòng lệnh sang chương trình Python trên máy tính (fake lag).
+/// Ví dụ: "TELE_ON", "GHOST_OFF", "FREEZE_ON". Chạy ở nền để app không bị đứng.
+func nnSendLineToPC(_ line: String, ip: String, port: UInt16,
+                    completion: @escaping (String) -> Void) {
+    DispatchQueue.global(qos: .userInitiated).async {
+        var result = "Chưa gửi được"
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        if fd >= 0 {
+            var tv = timeval(tv_sec: 3, tv_usec: 0)
+            setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+            var addr = sockaddr_in()
+            addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            addr.sin_family = sa_family_t(AF_INET)
+            addr.sin_port = port.bigEndian
+            addr.sin_addr.s_addr = inet_addr(ip)
+            let rc = withUnsafePointer(to: &addr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
+            }
+            if rc == 0 {
+                let msg = line + "\n"
+                if msg.withCString({ send(fd, $0, strlen($0), 0) }) > 0 {
+                    var buf = [UInt8](repeating: 0, count: 128)
+                    let n = recv(fd, &buf, buf.count - 1, 0)
+                    if n > 0 {
+                        result = String(bytes: buf.prefix(Int(n)), encoding: .utf8)?
+                            .trimmingCharacters(in: .whitespacesAndNewlines) ?? "OK"
+                    } else {
+                        result = "Đã gửi (máy tính không trả lời)"
+                    }
+                } else {
+                    result = "Không gửi được dữ liệu"
+                }
+            } else {
+                result = "Không kết nối được tới máy tính"
+            }
+            close(fd)
+        }
+        DispatchQueue.main.async { completion(result) }
+    }
+}
 
 /// Được AppsTab dùng (app: mở trang chính / danh sách phím tắt).
 /// Màn hình NutNoi hiện tại không có tab nên biến này chỉ để giữ tương thích khi biên dịch.
@@ -14,6 +59,12 @@ struct RootView: View {
     @State private var autoStarted = false
     @State private var diagText = ""
     @State private var copied = false
+    // NutNoi 0.2.2: công tắc Tele/Ghost/Freeze chuyển từ nút nổi vào đây.
+    @State private var pcIP = UserDefaults.standard.string(forKey: "PCIP") ?? "192.168.1.6"
+    @State private var pcReply = ""
+    @State private var teleOn = false
+    @State private var ghostOn = false
+    @State private var freezeOn = false
 
     var body: some View {
         NavigationView {
@@ -47,11 +98,45 @@ struct RootView: View {
                         .multilineTextAlignment(.center)
                 }
 
+                // NutNoi 0.2.2: điều khiển chương trình fake lag trên máy tính.
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Điều khiển máy tính (fake lag)").font(.headline)
+                    HStack {
+                        Text("IP máy tính")
+                        TextField("192.168.1.6", text: $pcIP)
+                            .keyboardType(.decimalPad)
+                            .textFieldStyle(.roundedBorder)
+                    }
+                    Toggle("TELE", isOn: Binding(get: { teleOn }, set: { want in
+                        teleOn = want
+                        nnSendLineToPC(want ? "TELE_ON" : "TELE_OFF", ip: pcIP, port: 5555) { pcReply = $0 }
+                    }))
+                    Toggle("GHOST", isOn: Binding(get: { ghostOn }, set: { want in
+                        ghostOn = want
+                        nnSendLineToPC(want ? "GHOST_ON" : "GHOST_OFF", ip: pcIP, port: 5555) { pcReply = $0 }
+                    }))
+                    Toggle("FREEZE", isOn: Binding(get: { freezeOn }, set: { want in
+                        freezeOn = want
+                        nnSendLineToPC(want ? "FREEZE_ON" : "FREEZE_OFF", ip: pcIP, port: 5555) { pcReply = $0 }
+                    }))
+                    if !pcReply.isEmpty {
+                        Text("Máy tính trả lời: \(pcReply)")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .padding(16)
+                .background(Color(UIColor.secondarySystemBackground))
+                .cornerRadius(14)
+                .onChange(of: pcIP) { value in
+                    UserDefaults.standard.set(value, forKey: "PCIP")
+                }
+
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Cách dùng").font(.headline)
                     Text("1. Bật công tắc trên. Nút tròn sẽ hiện trên mọi app.")
-                    Text("2. Bấm nút MENU để mở Tele / Ghost / Freeze. Nút FRZ kéo thả được: giữ là Freeze, thả là tắt; giữ lâu 0.7s để khóa cố định.")
-                    Text("3. Giữ nút tròn kéo để di chuyển.")
+                    Text("2. Nút FRZ: giữ = lag, thả = hết lag. Kéo nút đi chỗ khác được.")
+                    Text("3. Chạm cầu chính (APP) để mở lại app này.")
                 }
                 .font(.subheadline)
                 .foregroundColor(.secondary)
