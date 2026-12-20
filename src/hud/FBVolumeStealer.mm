@@ -1,0 +1,87 @@
+//
+//  FBVolumeStealer.mm
+//
+//  Bắt phím âm lượng thật trên iOS 16:
+//    · theo dõi [AVAudioSession sharedInstance].outputVolume (KVO) — phím cứng đổi nó;
+//    · giữ một MPVolumeView (giấu ngoài màn hình) để đặt lại âm lượng về như cũ;
+//    · báo lên/xuống cho phần nút nổi qua block.
+//
+#import "FBVolumeStealer.h"
+#import "FBLog.h"
+#import <AVFoundation/AVFoundation.h>
+#import <MediaPlayer/MediaPlayer.h>
+
+@interface FBVolumeStealer : NSObject
+@property (nonatomic, copy) dispatch_block_t upBlock;
+@property (nonatomic, copy) dispatch_block_t downBlock;
+@property (nonatomic, strong) MPVolumeView *volumeView;
+@property (nonatomic, assign) float restoreVolume;
+@property (nonatomic, assign) BOOL resetting;
+@end
+
+@implementation FBVolumeStealer
+
+- (UISlider *)slider
+{
+    for (UIView *v in self.volumeView.subviews) {
+        if ([v isKindOfClass:[UISlider class]]) return (UISlider *)v;
+    }
+    return nil;
+}
+
+- (void)observeValueForKeyPath:(NSString *)keyPath
+                      ofObject:(id)object
+                        change:(NSDictionary<NSKeyValueChangeKey, id> *)change
+                       context:(void *)context
+{
+    if (![keyPath isEqualToString:@"outputVolume"]) {
+        [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+        return;
+    }
+    float v = [change[NSKeyValueChangeNewKey] floatValue];
+    if (self.resetting) {
+        self.resetting = NO;
+        return;
+    }
+    dispatch_block_t action = nil;
+    if (v > self.restoreVolume + 0.001) {
+        action = self.upBlock;
+    } else if (v < self.restoreVolume - 0.001) {
+        action = self.downBlock;
+    }
+    // Trả âm lượng về như cũ để không đổi âm lượng thật.
+    UISlider *s = [self slider];
+    if (s) {
+        self.resetting = YES;
+        s.value = self.restoreVolume;
+        [s sendActionsForControlEvents:UIControlEventTouchUpInside];
+    }
+    FBLog(@"volume: %.2f -> %.2f (%@)", self.restoreVolume, v,
+          action == self.upBlock ? @"tang" : (action == self.downBlock ? @"giam" : @"khong"));
+    if (action) action();
+}
+
+@end
+
+static FBVolumeStealer *sStealer = nil;
+
+void FBStartVolumeStealing(UIWindow *window, dispatch_block_t up, dispatch_block_t down)
+{
+    if (sStealer || !window) return;
+    AVAudioSession *session = [AVAudioSession sharedInstance];
+    NSError *err = nil;
+    [session setActive:YES withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:&err];
+    if (err) FBLog(@"volume: kich hoat audio loi: %@", err.localizedDescription);
+
+    sStealer = [FBVolumeStealer new];
+    sStealer.upBlock = up;
+    sStealer.downBlock = down;
+    sStealer.volumeView = [[MPVolumeView alloc] initWithFrame:CGRectMake(-1000, -1000, 10, 10)];
+    [window addSubview:sStealer.volumeView];
+    sStealer.restoreVolume = session.outputVolume;
+    [session addObserver:sStealer
+              forKeyPath:@"outputVolume"
+                 options:NSKeyValueObservingOptionNew
+                 context:NULL];
+    FBLog(@"volume: bat dau nghe phim am luong (hien tai %.2f)", sStealer.restoreVolume);
+}

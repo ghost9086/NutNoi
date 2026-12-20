@@ -14,6 +14,7 @@
 #import "HUDHelper.h"
 #import "FBLog.h"
 #import "FBSystemActions.h"
+#import "FBVolumeStealer.h"
 
 #import <notify.h>
 #import <unistd.h>
@@ -1019,6 +1020,28 @@ static void FBChownSettingsToMobile(void)
     [super viewDidAppear:animated];
     FBLog(@"球露面了 window.frame=%@", NSStringFromCGRect(self.view.window.frame));
     notify_post(NOTIFY_LAUNCHED_HUD);
+
+    // NutNoi 0.2.39: bắt phím âm lượng thật -> bật/tắt lag.
+    static BOOL volumeStarted = NO;
+    if (!volumeStarted && self.view.window) {
+        volumeStarted = YES;
+        __weak BallRootViewController *weakSelf = self;
+        FBStartVolumeStealing(self.view.window, ^{
+            dispatch_async(dispatch_get_main_queue(), ^{
+                BallRootViewController *me = weakSelf;
+                if (!me) return;
+                [me setFreezeSource:0 on:YES];
+                FBLog(@"NutNoi: PHIM AM LUONG tang -> bat lag");
+            });
+        }, ^{
+            dispatch_async(dispatch_get_main_queue(), ^{
+                BallRootViewController *me = weakSelf;
+                if (!me) return;
+                [me setFreezeSource:0 on:NO];
+                FBLog(@"NutNoi: PHIM AM LUONG giam -> tat lag");
+            });
+        });
+    }
 }
 
 // ============================================================================
