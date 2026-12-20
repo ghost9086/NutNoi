@@ -1394,19 +1394,25 @@ forControlEvents:UIControlEventTouchUpInside];
 {
     [self noteUserActivity];
     if (g.state == UIGestureRecognizerStateBegan) {
-        if (_freezeLatch) {
-            // Kiểu KHÓA: chạm là bật/tắt, không cần giữ.
-            [self setFreezeSource:1 on:!_freezeLatchOn];
-            FBLog(@"NutNoi: FRZ khoa -> %@", _freezeLatchOn ? @"ON" : @"OFF");
-        } else {
+        if (!_freezeLatch) {
             // Kiểu GIỮ TAY: giữ = bật, nhả = tắt.
             [self setFreezeSource:0 on:YES];
             FBLog(@"NutNoi: FRZ giu -> ON");
         }
+        // Kiểu KHÓA: chưa làm gì ở đây — đợi xem có kéo đi không (xem Ended).
     } else if (g.state == UIGestureRecognizerStateEnded ||
                g.state == UIGestureRecognizerStateCancelled ||
                g.state == UIGestureRecognizerStateFailed) {
-        if (!_freezeLatch && _freezeHoldActive) {
+        if (_freezeLatch) {
+            // ⚠️ 0.2.13: chỉ CHẠM (không kéo) mới bật/tắt khóa.
+            //   Trước đây bật/tắt ngay lúc chạm xuống, nên vừa chạm vào nút để
+            //   KÉO đi chỗ khác là khóa tự đổi trạng thái (người dùng hỏi:
+            //   "sao khóa rồi vẫn di chuyển được").
+            if (!_freezeDragMoved) {
+                [self setFreezeSource:1 on:!_freezeLatchOn];
+                FBLog(@"NutNoi: FRZ khoa -> %@", _freezeLatchOn ? @"ON" : @"OFF");
+            }
+        } else if (_freezeHoldActive) {
             [self setFreezeSource:0 on:NO];
             FBLog(@"NutNoi: FRZ nha -> OFF");
         }
