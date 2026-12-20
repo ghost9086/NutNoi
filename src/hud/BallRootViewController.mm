@@ -738,7 +738,10 @@ static void FBChownSettingsToMobile(void)
 
     static NSArray<NSString *> *ownedKeys = nil;
     if (!ownedKeys) {
-        ownedKeys = @[@"BallX", @"BallY", @"PendingTab", @"NutNoiOn"];
+        // NutNoi 0.2.11: phải có vị trí FREEZE / GHOST, không thì kéo xong
+        // khởi động lại là mất chỗ (chúng không bao giờ được ghi xuống đĩa).
+        ownedKeys = @[@"BallX", @"BallY", @"PendingTab", @"NutNoiOn",
+                      @"FreezeBallX", @"FreezeBallY", @"GhostBallX", @"GhostBallY"];
     }
     for (NSString *k in ownedKeys) {
         id v = _prefs[k];
