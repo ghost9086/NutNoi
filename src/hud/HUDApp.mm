@@ -756,6 +756,16 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
             }
         }
 
+        // NutNoi 0.2.8: chạm giả lập (MCP / automation) gửi tọa độ dạng TỈ LỆ 0..1
+        //   thay vì điểm thật (đo được: chạm giữa màn hình -> 点=0.5,0.5).
+        //   Nhận ra khi cả hai đều nằm trong [0,1] -> nhân với kích thước màn hình.
+        //   Ngón tay thật không bao giờ rơi trong ô 1 điểm ở góc trên trái.
+        if ((winPt.x != 0.0 || winPt.y != 0.0) &&
+            winPt.x >= 0.0 && winPt.x <= 1.0 && winPt.y >= 0.0 && winPt.y <= 1.0) {
+            winPt = CGPointMake(winPt.x * screenRect.size.width,
+                                winPt.y * screenRect.size.height);
+        }
+
         BOOL onMenu = hasMenu && CGRectContainsPoint(menuTouch, winPt);
 
         // 「盲喂」= 不看坐标，任何一下都当点球（只在用户手动打开的测试模式下）
