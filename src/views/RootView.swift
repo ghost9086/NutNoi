@@ -1,50 +1,5 @@
 import SwiftUI
 import UIKit
-import Darwin
-
-/// Gửi MỘT dòng lệnh sang chương trình Python trên máy tính (fake lag).
-/// Ví dụ: "TELE_ON", "GHOST_OFF", "FREEZE_ON". Chạy ở nền để app không bị đứng.
-func nnSendLineToPC(_ line: String, ip: String, port: UInt16,
-                    completion: @escaping (String) -> Void) {
-    DispatchQueue.global(qos: .userInitiated).async {
-        var result = "Chưa gửi được"
-        let fd = socket(AF_INET, SOCK_STREAM, 0)
-        if fd >= 0 {
-            var tv = timeval(tv_sec: 3, tv_usec: 0)
-            setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-            var addr = sockaddr_in()
-            addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-            addr.sin_family = sa_family_t(AF_INET)
-            addr.sin_port = port.bigEndian
-            addr.sin_addr.s_addr = inet_addr(ip)
-            let rc = withUnsafePointer(to: &addr) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
-                }
-            }
-            if rc == 0 {
-                let msg = line + "\n"
-                if msg.withCString({ send(fd, $0, strlen($0), 0) }) > 0 {
-                    var buf = [UInt8](repeating: 0, count: 128)
-                    let n = recv(fd, &buf, buf.count - 1, 0)
-                    if n > 0 {
-                        result = String(bytes: buf.prefix(Int(n)), encoding: .utf8)?
-                            .trimmingCharacters(in: .whitespacesAndNewlines) ?? "OK"
-                    } else {
-                        result = "Đã gửi (máy tính không trả lời)"
-                    }
-                } else {
-                    result = "Không gửi được dữ liệu"
-                }
-            } else {
-                result = "Không kết nối được tới máy tính"
-            }
-            close(fd)
-        }
-        DispatchQueue.main.async { completion(result) }
-    }
-}
 
 /// Được AppsTab dùng (app: mở trang chính / danh sách phím tắt).
 /// Màn hình NutNoi hiện tại không có tab nên biến này chỉ để giữ tương thích khi biên dịch.
@@ -59,12 +14,10 @@ struct RootView: View {
     @State private var autoStarted = false
     @State private var diagText = ""
     @State private var copied = false
-    // NutNoi 0.2.2: công tắc Tele/Ghost/Freeze chuyển từ nút nổi vào đây.
-    @State private var pcIP = UserDefaults.standard.string(forKey: "PCIP") ?? "192.168.1.6"
-    @State private var pcReply = ""
-    @State private var teleOn = false
-    @State private var ghostOn = false
-    @State private var freezeOn = false
+    // NutNoi 0.2.7: công tắc trong app = ẨN/HIỆN từng nút nổi (không phải bật/tắt chức năng).
+    @State private var showTele = BallSettings.bool("ShowTeleBall", default: true)
+    @State private var showFreeze = BallSettings.bool("ShowFreezeBall", default: true)
+    @State private var showGhost = BallSettings.bool("ShowGhostBall", default: true)
     // NutNoi 0.2.5: chỉnh to/nhỏ nút FREEZE nổi.
     @State private var freezeSize: Double = BallSettings.double("FreezeBallSize", default: 60)
 
@@ -100,24 +53,12 @@ struct RootView: View {
                         .multilineTextAlignment(.center)
                 }
 
-                // NutNoi 0.2.2: điều khiển chương trình fake lag trên máy tính.
+                // NutNoi 0.2.7: công tắc = ẩn/hiện nút nổi trên màn hình.
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Điều khiển máy tính (fake lag)").font(.headline)
-                    HStack {
-                        Text("IP máy tính")
-                        TextField("192.168.1.6", text: $pcIP)
-                            .keyboardType(.decimalPad)
-                            .textFieldStyle(.roundedBorder)
-                    }
-                    // 0.2.6: cả hàng bấm được (trước đây chỉ viên công tắc nhỏ mới ăn).
-                    pcRow("TELE", isOn: $teleOn, onLine: "TELE_ON", offLine: "TELE_OFF")
-                    pcRow("GHOST", isOn: $ghostOn, onLine: "GHOST_ON", offLine: "GHOST_OFF")
-                    pcRow("FREEZE", isOn: $freezeOn, onLine: "FREEZE_ON", offLine: "FREEZE_OFF")
-                    if !pcReply.isEmpty {
-                        Text("Máy tính trả lời: \(pcReply)")
-                            .font(.footnote)
-                            .foregroundColor(.secondary)
-                    }
+                    Text("Hiện nút trên màn hình").font(.headline)
+                    showRow("TELE", isOn: $showTele, key: "ShowTeleBall")
+                    showRow("FREEZE", isOn: $showFreeze, key: "ShowFreezeBall")
+                    showRow("GHOST", isOn: $showGhost, key: "ShowGhostBall")
                     // NutNoi 0.2.5: chỉnh to/nhỏ nút FREEZE nổi (lưu lại, áp dụng ngay).
                     HStack {
                         Text("Cỡ nút FREEZE")
@@ -135,15 +76,12 @@ struct RootView: View {
                 .padding(16)
                 .background(Color(UIColor.secondarySystemBackground))
                 .cornerRadius(14)
-                .onChange(of: pcIP) { value in
-                    UserDefaults.standard.set(value, forKey: "PCIP")
-                }
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Cách dùng").font(.headline)
                     Text("1. Bật công tắc trên. Nút tròn sẽ hiện trên mọi app.")
-                    Text("2. Nút FRZ: giữ = lag, thả = hết lag. Kéo nút đi chỗ khác được.")
-                    Text("3. Chạm cầu chính (APP) để mở lại app này.")
+                    Text("2. 3 nút TELE / FREEZE / GHOST: chạm để bật/tắt (FREEZE: giữ = lag, thả = hết). Kéo nút đi chỗ khác được.")
+                    Text("3. Công tắc phía trên chỉ để ẩn/hiện từng nút.")
                 }
                 .font(.subheadline)
                 .foregroundColor(.secondary)
@@ -207,13 +145,12 @@ struct RootView: View {
         }
     }
 
-    /// 0.2.6: một hàng bật/tắt — bấm vào đâu trong hàng cũng ăn, không chỉ viên công tắc.
-    private func pcRow(_ title: String, isOn: Binding<Bool>,
-                       onLine: String, offLine: String) -> some View {
+    /// 0.2.7: một hàng ẩn/hiện — bấm vào đâu trong hàng cũng ăn.
+    private func showRow(_ title: String, isOn: Binding<Bool>, key: String) -> some View {
         HStack {
             Text(title)
             Spacer()
-            Text(isOn.wrappedValue ? "BẬT" : "TẮT").bold()
+            Text(isOn.wrappedValue ? "HIỆN" : "ẨN").bold()
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 12)
@@ -221,9 +158,9 @@ struct RootView: View {
         .cornerRadius(10)
         .contentShape(Rectangle())
         .onTapGesture {
-            let want = !isOn.wrappedValue
-            isOn.wrappedValue = want
-            nnSendLineToPC(want ? onLine : offLine, ip: pcIP, port: 5555) { pcReply = $0 }
+            isOn.wrappedValue.toggle()
+            BallSettings.set(isOn.wrappedValue, key)
+            BallSettings.notifyReload()
         }
     }
 

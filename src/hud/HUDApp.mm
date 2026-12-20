@@ -104,6 +104,10 @@ static NSInteger gFBActivePointer = 0;
 //   Ngón khác trong lúc đó đi thẳng xuống app/game, không bị nuốt, không làm rớt nút đang giữ.
 static NSInteger sFedPointerId = 0;
 static int sProbeOtherFinger = 0;
+// NutNoi 0.2.7: view đang giữ ngón tay. Giữ nguyên suốt cú chạm, dù tay đã ra ngoài nút.
+static UIView *sFedView = nil;
+// Tìm nút nổi tại 1 điểm (do BallRootViewController cung cấp).
+extern "C" UIView *NNHitTestButtons(CGPoint p);
 
 /// 球视图（由 BallRootViewController 在 viewDidLoad 里注册进来）。
 /// 触摸回调要靠它算「这一下是不是按在球上」。
@@ -758,13 +762,12 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
         // ⚠️ 0.1.22：菜单开着时**整屏都接管** —— 那一下如果不在菜单上，
         //    作用就是把菜单关掉。要是只接管菜单矩形，用户点外面我们根本收不到，
         //    菜单就永远关不掉。
-        // NutNoi 0.2.1: nút popup (TELE/GHOST/FREEZE) và nút FRZ cũng phải được
-        // chuyển chạm, không chỉ quả cầu chính. Hỏi thẳng cây view: điểm này thuộc
-        // về nút nào không (FBPassThroughView đã trả nil cho vùng trống).
-        UIView *earlyHit = [window hitTest:winPt withEvent:nil];
-        UIView *rootView = window.rootViewController.view;
-        BOOL onExtraButton = (earlyHit && earlyHit != window && earlyHit != rootView
-                              && earlyHit != ball && earlyHit != menuView);
+        // NutNoi 0.2.7: cửa sổ HUD chạy ở chế độ ignoresHitTest nên
+        // [window hitTest:] gần như luôn trả nil → các nút phụ (TELE/FREEZE/GHOST)
+        // không bao giờ nhận được chạm, chỉ cầu chính được. Hỏi thẳng danh sách nút.
+        UIView *extraHit = NNHitTestButtons(winPt);
+        UIView *earlyHit = extraHit ?: [window hitTest:winPt withEvent:nil];
+        BOOL onExtraButton = (extraHit != nil);
         BOOL takeOverArea = onBall || onMenu || gFBBlindFeed || gFBConsumeWholeScreen
                             || onExtraButton;
 
@@ -831,8 +834,11 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
         // 让 UIKit 自己回答「这一点属于谁」—— 和 TheBall 一样的做法。
         // 顺带喂出「窗口问」那个自检（pointInside 里记的），比手算矩形更可信。
         UIView *hit = nil;
-        if (takeOverArea) hit = [window hitTest:winPt withEvent:nil];
+        if (takeOverArea) hit = earlyHit;
         UIView *feedView = (hit && hit != window) ? hit : ball;
+        // NutNoi 0.2.7: đang giữ nút nào thì giữ nguyên nút đó tới khi nhả tay,
+        // kể cả khi ngón tay đã kéo ra ngoài nút (nếu đổi view giữa chừng, thao tác kéo bị đứt).
+        if (gFBActivePointer != 0 && sFedView) feedView = sFedView;
 
         // ⚠️ 0.1.29：菜单上的触摸**直接喂给菜单容器**。
         //    别依赖 hitTest 走到哪一行 —— 合成触摸的抬起坐标可能丢（本机常见），
@@ -971,6 +977,7 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
             phase = UITouchPhaseBegan;
             isNewTouch = YES;
             tookOver = YES;
+            sFedView = feedView;   // NutNoi 0.2.7: nhớ nút đang giữ
             sProbeTakeover++;
             sSawMoveSinceBegin = NO;   // 0.1.22：新的一轮，重置「有没有动过」
             FBProbeNote([NSString stringWithFormat:

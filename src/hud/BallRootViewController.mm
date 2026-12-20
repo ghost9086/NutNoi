@@ -223,6 +223,24 @@ static const CGFloat kBallTouchSlack = 10.0;
 
 @end
 
+// NutNoi 0.2.7: tìm nút nổi tại một điểm (HUDApp gọi vào).
+//   Vì sao cần: cửa sổ HUD bỏ qua hit-test của hệ thống → [window hitTest:] không bao giờ
+//   trả về các nút phụ, mọi cú chạm bị dúi vào cầu chính. Hàm này hỏi thẳng danh sách nút.
+static __weak FBPassThroughView *sPassRoot = nil;
+
+extern "C" UIView *NNHitTestButtons(CGPoint p)
+{
+    FBPassThroughView *root = sPassRoot;
+    if (!root) return nil;
+    for (UIView *v in root.interactiveSubviews) {
+        if (!v || v.hidden || v.alpha <= 0.01) continue;
+        CGRect r = [root convertRect:v.bounds fromView:v];
+        r = CGRectInset(r, -10.0, -10.0);   // chừa dung sai cho đầu ngón tay
+        if (CGRectContainsPoint(r, p)) return v;
+    }
+    return nil;
+}
+
 /// 菜单里的一项。点它就把 key 交给 BallRootViewController 去执行。
 
 static const CGFloat kMenuRowH     = 40.0;   // 一行多高
@@ -1091,6 +1109,7 @@ static void FBChownSettingsToMobile(void)
 
     ptv.interactiveSubviews = list;
     ptv.interactiveSubview = _ball; // dự phòng đường cũ
+    sPassRoot = ptv;                // cho NNHitTestButtons (HUDApp) dùng lại
 }
 
 #pragma mark - 动作
@@ -2225,10 +2244,24 @@ forControlEvents:UIControlEventTouchUpInside];
     [self updateShadowPath];
 }
 
+// NutNoi 0.2.7: công tắc trong app = ẨN/HIỆN từng nút (không phải bật/tắt chức năng).
+- (void)applyVisibilityPrefs
+{
+    BOOL showT = _prefs[@"ShowTeleBall"] ? [_prefs[@"ShowTeleBall"] boolValue] : YES;
+    BOOL showF = _prefs[@"ShowFreezeBall"] ? [_prefs[@"ShowFreezeBall"] boolValue] : YES;
+    BOOL showG = _prefs[@"ShowGhostBall"] ? [_prefs[@"ShowGhostBall"] boolValue] : YES;
+    if (_ball) _ball.hidden = !showT;
+    if (_freezeBall) _freezeBall.hidden = !showF;
+    if (_ghostBall) _ghostBall.hidden = !showG;
+    [self updatePassThroughRegion];
+    FBLog(@"NutNoi: hien thi TELE=%d FREEZE=%d GHOST=%d", showT, showF, showG);
+}
+
 - (void)reloadSettings
 {
     [self loadPrefs];
     [self applyAuxSizes];    // NutNoi 0.2.5: cỡ nút FREEZE chỉnh từ app
+    [self applyVisibilityPrefs]; // NutNoi 0.2.7: ẩn/hiện nút
     [self applyBallStyle];   // 样式可能被改了，先换图再排布局
     [self applyLayout];
 
