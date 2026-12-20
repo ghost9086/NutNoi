@@ -1497,7 +1497,9 @@ forControlEvents:UIControlEventTouchUpInside];
             [self updatePassThroughRegion];
             FBLog(@"NutNoi: FRZ doi cho -> (%.0f, %.0f)", v.center.x, v.center.y);
         }
-        _freezeDragMoved = NO;
+        // ⚠️ 0.2.18: KHÔNG đặt lại _freezeDragMoved ở đây.
+        //   Pan Ended chạy trước long-press Ended; xóa sớm thì long-press tưởng
+        //   "không kéo" và đảo trạng thái khóa ngay sau khi kéo nút.
     }
 }
 
