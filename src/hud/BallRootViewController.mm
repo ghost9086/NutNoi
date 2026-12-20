@@ -693,7 +693,14 @@ static void FBChownSettingsToMobile(void);
     _prefs = onDisk ? [onDisk mutableCopy] : [NSMutableDictionary dictionary];
     _nutOn = [_prefs[@"NutNoiOn"] boolValue];
     _nutLinkOK = YES; // NutNoi: chưa gửi lần nào thì đừng báo lỗi vội
-    _freezeLatch = [_prefs[@"FreezeLatch"] boolValue]; // NutNoi: nhớ chế độ cố định của nút FRZ
+    // NutNoi 0.2.12: kiểu nút FREEZE chọn trong app: giữ tay (HOLD) hay khóa (LOCK).
+    BOOL latchNow = [_prefs[@"FreezeLatchMode"] boolValue];
+    if (latchNow != _freezeLatch) {
+        _freezeLatch = latchNow;
+        // Đổi kiểu = xóa sạch trạng thái cũ, tránh "thả ra không tắt" do khóa cũ còn dính.
+        _freezeHoldActive = NO;
+        _freezeLatchOn = NO;
+    }
     if (!_prefs[@"BallSize"])  _prefs[@"BallSize"]  = @(kDefaultBallSize);
 
     // 0.1.15：「关于」页的盲喂开关（验证用，默认关）
@@ -1195,7 +1202,11 @@ static void FBChownSettingsToMobile(void)
     BOOL on = [self isFreezeReallyOn];
     if (_freezeBall) {
         _freezeBall.backgroundColor = on ? onColor : offColor;
-        _freezeBallLabel.text = on ? @"FREEZE\nON" : @"FREEZE\nHOLD";
+        if (_freezeLatch) {
+            _freezeBallLabel.text = _freezeLatchOn ? @"FREEZE\nLOCK" : @"FREEZE\nTAP";
+        } else {
+            _freezeBallLabel.text = on ? @"FREEZE\nON" : @"FREEZE\nHOLD";
+        }
         _freezeBallLabel.font = [UIFont boldSystemFontOfSize:10.0];
     }
     if (_freezePopupBtn) {
@@ -1383,12 +1394,19 @@ forControlEvents:UIControlEventTouchUpInside];
 {
     [self noteUserActivity];
     if (g.state == UIGestureRecognizerStateBegan) {
-        [self setFreezeSource:0 on:YES];
-        FBLog(@"NutNoi: FRZ giu -> ON");
+        if (_freezeLatch) {
+            // Kiểu KHÓA: chạm là bật/tắt, không cần giữ.
+            [self setFreezeSource:1 on:!_freezeLatchOn];
+            FBLog(@"NutNoi: FRZ khoa -> %@", _freezeLatchOn ? @"ON" : @"OFF");
+        } else {
+            // Kiểu GIỮ TAY: giữ = bật, nhả = tắt.
+            [self setFreezeSource:0 on:YES];
+            FBLog(@"NutNoi: FRZ giu -> ON");
+        }
     } else if (g.state == UIGestureRecognizerStateEnded ||
                g.state == UIGestureRecognizerStateCancelled ||
                g.state == UIGestureRecognizerStateFailed) {
-        if (_freezeHoldActive) {
+        if (!_freezeLatch && _freezeHoldActive) {
             [self setFreezeSource:0 on:NO];
             FBLog(@"NutNoi: FRZ nha -> OFF");
         }

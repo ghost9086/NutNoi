@@ -18,6 +18,8 @@ struct RootView: View {
     @State private var showTele = BallSettings.bool("ShowTeleBall", default: true)
     @State private var showFreeze = BallSettings.bool("ShowFreezeBall", default: true)
     @State private var showGhost = BallSettings.bool("ShowGhostBall", default: true)
+    // NutNoi 0.2.12: kiểu nút FREEZE — giữ tay hay khóa.
+    @State private var freezeLatch = BallSettings.bool("FreezeLatchMode", default: false)
     // NutNoi 0.2.5: chỉnh to/nhỏ nút FREEZE nổi.
     @State private var freezeSize: Double = BallSettings.double("FreezeBallSize", default: 60)
 
@@ -59,6 +61,9 @@ struct RootView: View {
                     showRow("TELE", isOn: $showTele, key: "ShowTeleBall")
                     showRow("FREEZE", isOn: $showFreeze, key: "ShowFreezeBall")
                     showRow("GHOST", isOn: $showGhost, key: "ShowGhostBall")
+                    // 0.2.12: chọn kiểu FREEZE: KHÓA (chạm bật/tắt) hay GIỮ (giữ mới lag).
+                    prefRow("FREEZE kiểu", isOn: $freezeLatch,
+                            onText: "KHÓA", offText: "GIỮ", key: "FreezeLatchMode")
                     // NutNoi 0.2.5: chỉnh to/nhỏ nút FREEZE nổi (lưu lại, áp dụng ngay).
                     HStack {
                         Text("Cỡ nút FREEZE")
@@ -147,10 +152,16 @@ struct RootView: View {
 
     /// 0.2.7: một hàng ẩn/hiện — bấm vào đâu trong hàng cũng ăn.
     private func showRow(_ title: String, isOn: Binding<Bool>, key: String) -> some View {
+        prefRow(title, isOn: isOn, onText: "HIỆN", offText: "ẨN", key: key)
+    }
+
+    /// 0.2.12: hàng chọn cài đặt chung (nhãn phải/trái tùy ý).
+    private func prefRow(_ title: String, isOn: Binding<Bool>,
+                         onText: String, offText: String, key: String) -> some View {
         HStack {
             Text(title)
             Spacer()
-            Text(isOn.wrappedValue ? "HIỆN" : "ẨN").bold()
+            Text(isOn.wrappedValue ? onText : offText).bold()
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 12)
