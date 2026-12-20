@@ -18,6 +18,11 @@
 #import <notify.h>
 #import <unistd.h>
 #import <sys/stat.h>
+// NutNoi: phone -> PC control channel (raw TCP, one line per tap).
+#import <sys/socket.h>
+#import <netinet/in.h>
+#import <arpa/inet.h>
+#import <errno.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import <dlfcn.h>
@@ -436,6 +441,7 @@ static const CGFloat kMenuMaxHeightGap = 76.0;   // 菜单最多占「屏高 −
     NSTimeInterval _lastLongPressAt;     // 长按去抖（见 onLongPress:）
     UILabel *_stateLabel;                // NutNoi: nhãn BẬT / TẮT trên nút
     BOOL _nutOn;                         // NutNoi: trạng thái công tắc
+    BOOL _nutLinkOK;                     // NutNoi: lần gửi lệnh gần nhất tới PC có OK không
 }
 
 #pragma mark - 震动
@@ -606,6 +612,7 @@ static void FBChownSettingsToMobile(void);
     NSDictionary *onDisk = [NSDictionary dictionaryWithContentsOfFile:USER_DEFAULTS_PATH];
     _prefs = onDisk ? [onDisk mutableCopy] : [NSMutableDictionary dictionary];
     _nutOn = [_prefs[@"NutNoiOn"] boolValue];
+    _nutLinkOK = YES; // NutNoi: chưa gửi lần nào thì đừng báo lỗi vội
     if (!_prefs[@"BallSize"])  _prefs[@"BallSize"]  = @(kDefaultBallSize);
 
     // 0.1.15：「关于」页的盲喂开关（验证用，默认关）
@@ -1071,6 +1078,51 @@ static void FBChownSettingsToMobile(void)
           d ?: @"(空)");
 }
 
+// NutNoi: send ONE line to the PC fake-lag program and wait for its OK reply.
+// BẬT -> "FREEZE_ON\n", TẮT -> "FREEZE_OFF\n" to 192.168.1.6:5555
+// (1080 on that PC is 3proxy carrying the game traffic; 5555 is the control port).
+- (void)sendFreezeCommandToPC
+{
+    BOOL turnOn = _nutOn;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+        BOOL ok = NO;
+        NSString *reply = @"";
+        int fd = socket(AF_INET, SOCK_STREAM, 0);
+        if (fd >= 0) {
+            struct timeval tv;
+            tv.tv_sec = 3;
+            tv.tv_usec = 0;
+            setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+            struct sockaddr_in addr;
+            memset(&addr, 0, sizeof(addr));
+            addr.sin_family = AF_INET;
+            addr.sin_port = htons(5555);
+            inet_pton(AF_INET, "192.168.1.6", &addr.sin_addr);
+            if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0) {
+                const char *line = turnOn ? "FREEZE_ON\n" : "FREEZE_OFF\n";
+                if (send(fd, line, strlen(line), 0) > 0) {
+                    char buf[128];
+                    ssize_t n = recv(fd, buf, sizeof(buf) - 1, 0);
+                    if (n > 0) {
+                        buf[n] = '\0';
+                        reply = [NSString stringWithUTF8String:buf];
+                        ok = [reply hasPrefix:@"OK"];
+                    }
+                }
+            }
+            close(fd);
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self->_nutLinkOK = ok;
+            FBLog(@"NutNoi PC gui lenh %@ -> %@ (reply: %@)", turnOn ? @"FREEZE_ON" : @"FREEZE_OFF",
+                  ok ? @"OK" : @"LOI", [reply stringByTrimmingCharactersInSet:
+                                        [NSCharacterSet whitespaceAndNewlineCharacterSet]]);
+            [self applyBallStyle];
+        });
+    });
+}
+
 - (void)onSingleTap:(UITapGestureRecognizer *)g
 {
     // 0.1.32：双击没绑动作时不再等双击判定失败（见 rebuildTapRecognizers），
@@ -1135,6 +1187,8 @@ static void FBChownSettingsToMobile(void)
     [self applyBallStyle];
     // Tell the VPN tunnel (and the Free Fire tweak) about the new state.
     NNSetDelayEnabled(_nutOn);
+    // NutNoi: also send the one-line FREEZE command to the PC program.
+    [self sendFreezeCommandToPC];
     FBLog(@"NutNoi: %@", _nutOn ? @"BẬT" : @"TẮT");
 }
 
@@ -1693,9 +1747,14 @@ static void FBChownSettingsToMobile(void)
     _ball.layer.borderColor = (_nutOn ? [UIColor whiteColor]
                                       : [UIColor colorWithWhite:1.0 alpha:0.75]).CGColor;
     if (_stateLabel) {
-        _stateLabel.text = _nutOn ? @"BẬT" : @"TẮT";
+        // NutNoi: thêm "?" khi lệnh vừa rồi gửi tới PC không được OK.
+        NSString *base = _nutOn ? @"BẬT" : @"TẮT";
+        _stateLabel.text = _nutLinkOK ? base : [base stringByAppendingString:@"?"];
         _stateLabel.textColor = [UIColor whiteColor];
         _stateLabel.font = [UIFont boldSystemFontOfSize:13.0];
+    }
+    if (!_nutLinkOK) {
+        _ball.layer.borderColor = [UIColor orangeColor].CGColor;
     }
     if (_moveMode) {
         _ball.layer.borderWidth = 3.0;
