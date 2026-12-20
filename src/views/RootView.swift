@@ -20,6 +20,9 @@ struct RootView: View {
     @State private var showGhost = BallSettings.bool("ShowGhostBall", default: true)
     // NutNoi 0.2.12: kiểu nút FREEZE — giữ tay hay khóa.
     @State private var freezeLatch = BallSettings.bool("FreezeLatchMode", default: false)
+    // NutNoi 0.2.14: khóa đứng yên cho TELE / GHOST.
+    @State private var lockTele = BallSettings.bool("LockTeleBall", default: false)
+    @State private var lockGhost = BallSettings.bool("LockGhostBall", default: false)
     // NutNoi 0.2.5: chỉnh to/nhỏ nút FREEZE nổi.
     @State private var freezeSize: Double = BallSettings.double("FreezeBallSize", default: 60)
 
@@ -64,6 +67,11 @@ struct RootView: View {
                     // 0.2.12: chọn kiểu FREEZE: KHÓA (chạm bật/tắt) hay GIỮ (giữ mới lag).
                     prefRow("FREEZE kiểu", isOn: $freezeLatch,
                             onText: "KHÓA", offText: "GIỮ", key: "FreezeLatchMode")
+                    // 0.2.14: khóa đứng yên — nút không nhận chạm/kéo nữa.
+                    prefRow("Khóa TELE", isOn: $lockTele,
+                            onText: "KHÓA", offText: "MỞ", key: "LockTeleBall")
+                    prefRow("Khóa GHOST", isOn: $lockGhost,
+                            onText: "KHÓA", offText: "MỞ", key: "LockGhostBall")
                     // NutNoi 0.2.5: chỉnh to/nhỏ nút FREEZE nổi (lưu lại, áp dụng ngay).
                     HStack {
                         Text("Cỡ nút FREEZE")

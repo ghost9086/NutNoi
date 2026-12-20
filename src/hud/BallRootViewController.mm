@@ -520,6 +520,8 @@ static const CGFloat kMenuMaxHeightGap = 76.0;   // 菜单最多占「屏高 −
     UILabel *_freezeBallLabel;
     UIView *_ghostBall;                 // NutNoi 0.2.4: nút GHOST nổi, kéo thả + nhớ vị trí
     UILabel *_ghostBallLabel;
+    BOOL _teleLocked;                   // NutNoi 0.2.14: khóa đứng yên (chạm/kéo không ăn)
+    BOOL _ghostLocked;
     NSTimer *_freezeLongTimer;
     CGPoint _freezeTouchStart;
 }
@@ -875,6 +877,7 @@ static void FBChownSettingsToMobile(void)
     [self.view addSubview:_ball];
     [self ensureFreezeBall]; // NutNoi: nút FREEZE kéo thả riêng
     [self ensureGhostBall];  // NutNoi 0.2.4: nút GHOST kéo thả riêng
+    [self applyVisibilityPrefs]; // NutNoi 0.2.14: áp ẩn/hiện + khóa ngay từ đầu
     [self applyBallStyle];
 
     if ([self.view isKindOfClass:[FBPassThroughView class]]) {
@@ -1533,7 +1536,7 @@ forControlEvents:UIControlEventTouchUpInside];
     _ghostBall.backgroundColor = _ghostOn
         ? [UIColor colorWithRed:0.60 green:0.25 blue:0.85 alpha:0.97]
         : [UIColor colorWithRed:0.30 green:0.38 blue:0.50 alpha:0.97];
-    _ghostBallLabel.text = _ghostOn ? @"GHOST\nON" : @"GHOST\nOFF";
+    _ghostBallLabel.text = _ghostLocked ? @"GHOST\nLOCK" : (_ghostOn ? @"GHOST\nON" : @"GHOST\nOFF");
 }
 
 - (void)nnGhostTapped:(UITapGestureRecognizer *)g
@@ -2238,7 +2241,7 @@ forControlEvents:UIControlEventTouchUpInside];
         : [UIColor colorWithRed:0.30 green:0.38 blue:0.50 alpha:0.97];
     _ball.layer.borderColor = [UIColor whiteColor].CGColor;
     if (_stateLabel) {
-        _stateLabel.text = _teleOn ? @"TELE\nON" : @"TELE\nOFF";
+        _stateLabel.text = _teleLocked ? @"TELE\nLOCK" : (_teleOn ? @"TELE\nON" : @"TELE\nOFF");
         _stateLabel.textColor = [UIColor whiteColor];
         _stateLabel.font = [UIFont boldSystemFontOfSize:12.0];
         _stateLabel.numberOfLines = 2;
@@ -2293,8 +2296,19 @@ forControlEvents:UIControlEventTouchUpInside];
     if (_ball) _ball.hidden = !showT;
     if (_freezeBall) _freezeBall.hidden = !showF;
     if (_ghostBall) _ghostBall.hidden = !showG;
+
+    // NutNoi 0.2.14: KHÓA ĐỨNG YÊN cho TELE / GHOST (người dùng chọn kiểu khóa này).
+    //   userInteractionEnabled=NO -> cử chỉ không chạy, chạm/kéo đều không ăn.
+    _teleLocked = _prefs[@"LockTeleBall"] ? [_prefs[@"LockTeleBall"] boolValue] : NO;
+    _ghostLocked = _prefs[@"LockGhostBall"] ? [_prefs[@"LockGhostBall"] boolValue] : NO;
+    if (_ball) _ball.userInteractionEnabled = !_teleLocked;
+    if (_ghostBall) _ghostBall.userInteractionEnabled = !_ghostLocked;
+
     [self updatePassThroughRegion];
-    FBLog(@"NutNoi: hien thi TELE=%d FREEZE=%d GHOST=%d", showT, showF, showG);
+    [self applyBallStyle];
+    [self updateGhostLooks];
+    FBLog(@"NutNoi: hien thi TELE=%d FREEZE=%d GHOST=%d khoa TELE=%d GHOST=%d",
+          showT, showF, showG, _teleLocked, _ghostLocked);
 }
 
 - (void)reloadSettings
