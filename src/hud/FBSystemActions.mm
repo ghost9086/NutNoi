@@ -1114,6 +1114,12 @@ int FBHIDVolumeKeyOf(void *hidEvent, int *down)
     int page  = fbGetIntegerValue(ev, 0x00030000);
     int usage = fbGetIntegerValue(ev, 0x00030001);
     int d     = fbGetIntegerValue(ev, 0x00030002);
+    // 0.2.26: ghi lại mã phím thật để biết vì sao phím cứng không kích hoạt.
+    static int lastPage = -1, lastUsage = -1, lastDown = -1;
+    if (page != lastPage || usage != lastUsage || d != lastDown) {
+        lastPage = page; lastUsage = usage; lastDown = d;
+        FBLog(@"NutNoi: phim page=0x%X usage=0x%X down=%d", page, usage, d);
+    }
     if (page != 0x0C) return 0;
     if (usage != 0xE9 && usage != 0xEA) return 0;
     if (down) *down = d;

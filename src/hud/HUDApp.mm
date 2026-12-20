@@ -1281,7 +1281,16 @@ static CFTypeRef FBStartVolumeKeyMonitor(void)
                             (void (*)(void *, void *, CFTypeRef, CFTypeRef))_HUDMonitorRouteCallback,
                             NULL, NULL);
     fbScheduleWithRunLoop(client, CFRunLoopGetMain(), kCFRunLoopDefaultMode);
-    FBLog(@"NutNoi: da nghe phim am luong (consumer page 12/1)");
+    // 0.2.26: log số service khớp được để biết client có thật sự nghe thấy cụm phím không.
+    NSInteger matched = -1;
+    if (fbCopyServices) {
+        CFArrayRef services = fbCopyServices(client);
+        if (services) {
+            matched = (NSInteger)CFArrayGetCount(services);
+            CFRelease(services);
+        }
+    }
+    FBLog(@"NutNoi: da nghe phim am luong (consumer page 12/1), match %ld service", (long)matched);
     return client;   // giữ tới hết đời tiến trình
 }
 
