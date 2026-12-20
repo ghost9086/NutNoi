@@ -1390,18 +1390,14 @@ forControlEvents:UIControlEventTouchUpInside];
     pan.maximumNumberOfTouches = 1;
     [_freezeBall addGestureRecognizer:pan];
 
-    // ⚠️ 0.2.9: GIỮ phải có cử chỉ riêng.
-    //   Pan chỉ bắt đầu khi tay ĐÃ DI CHUYỂN → giữ yên không bao giờ kích hoạt
-    //   (đã đo được: giữ 900ms không có gì xảy ra). Long-press mới bắt đầu từ lúc chạm.
-    UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc]
-        initWithTarget:self action:@selector(nnFreezeHold:)];
-    lp.minimumPressDuration = 0.12;
-    lp.allowableMovement = 10.0;   // tay đi xa hơn = kéo nút, không phải giữ
-    // ⚠️ 0.2.10: giữ và kéo phải chạy SONG SONG. Mặc định chúng loại nhau:
-    //   giữ 0.2s rồi mới kéo → cử chỉ giữ đã thắng, kéo bị hủy = "không di chuyển được".
-    lp.delegate = self;
+    // ⚠️ 0.2.22: dùng TAP, không dùng long-press.
+    //   Long-press cần giữ 0.12s; một cú chạm thường ngắn hơn thế → không bao giờ chạy
+    //   (đã đo: chạm nhanh không có gì được gửi). Tap nhận ngay.
+    UITapGestureRecognizer *volTap = [[UITapGestureRecognizer alloc]
+        initWithTarget:self action:@selector(nnVolumeTapped:)];
+    [volTap requireGestureRecognizerToFail:pan];
     pan.delegate = self;
-    [_freezeBall addGestureRecognizer:lp];
+    [_freezeBall addGestureRecognizer:volTap];
 
     [self.view addSubview:_freezeBall];
     [self updateFreezeLooks];
@@ -1417,11 +1413,10 @@ forControlEvents:UIControlEventTouchUpInside];
 }
 
 // NutNoi 0.2.21 (người dùng yêu cầu): nút FREEZE -> nút ÂM LƯỢNG.
-//   Chạm nửa TRÊN = tăng, nửa DƯỚI = giảm. Không còn giữ/thả.
-- (void)nnFreezeHold:(UILongPressGestureRecognizer *)g
+//   Chạm nửa TRÊN = tăng, nửa DƯỚI = giảm.
+- (void)nnVolumeTapped:(UITapGestureRecognizer *)g
 {
     [self noteUserActivity];
-    if (g.state != UIGestureRecognizerStateBegan) return;
     CGPoint p = [g locationInView:_freezeBall];
     BOOL up = p.y < _freezeBall.bounds.size.height / 2.0;
     BOOL ok = FBSetVolume(up);
