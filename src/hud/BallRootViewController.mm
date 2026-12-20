@@ -46,7 +46,7 @@ void NNSetDelayEnabled(BOOL enabled);
 @class FBQuietMenuView;
 
 // 0.1.16：这些方法互相调用，先声明一遍，省得编译器报「找不到方法」
-@interface BallRootViewController ()
+@interface BallRootViewController () <UIGestureRecognizerDelegate>
 - (BOOL)applyBallStyle;   // 0.1.21：返回「这一轮有没有真的拿到贴图」
 - (void)applyLayout;
 // NutNoi 0.2.1: Freeze có 3 nguồn trạng thái riêng (giữ nút FRZ / khóa / popup).
@@ -1356,12 +1356,23 @@ forControlEvents:UIControlEventTouchUpInside];
         initWithTarget:self action:@selector(nnFreezeHold:)];
     lp.minimumPressDuration = 0.12;
     lp.allowableMovement = 10.0;   // tay đi xa hơn = kéo nút, không phải giữ
+    // ⚠️ 0.2.10: giữ và kéo phải chạy SONG SONG. Mặc định chúng loại nhau:
+    //   giữ 0.2s rồi mới kéo → cử chỉ giữ đã thắng, kéo bị hủy = "không di chuyển được".
+    lp.delegate = self;
+    pan.delegate = self;
     [_freezeBall addGestureRecognizer:lp];
 
     [self.view addSubview:_freezeBall];
     [self updateFreezeLooks];
     [self updatePassThroughRegion];
     FBLog(@"NutNoi: nut FRZ rieng tai %@", NSStringFromCGRect(_freezeBall.frame));
+}
+
+// NutNoi 0.2.10: cho phép "giữ" và "kéo" cùng lúc trên nút FREEZE.
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)a
+    shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)b
+{
+    return (a.view == _freezeBall && b.view == _freezeBall);
 }
 
 // NutNoi 0.2.9: GIỮ nút FREEZE (0.12s) = bật; NHẢ = tắt.
