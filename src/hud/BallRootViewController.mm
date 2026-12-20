@@ -442,6 +442,22 @@ static const CGFloat kMenuMaxHeightGap = 76.0;   // 菜单最多占「屏高 −
     UILabel *_stateLabel;                // NutNoi: nhãn BẬT / TẮT trên nút
     BOOL _nutOn;                         // NutNoi: trạng thái công tắc
     BOOL _nutLinkOK;                     // NutNoi: lần gửi lệnh gần nhất tới PC có OK không
+    // NutNoi: popup cluster (TELE/GHOST/FREEZE) + riêng nút FRZ kéo thả được.
+    BOOL _teleOn;
+    BOOL _ghostOn;
+    BOOL _freezeOn;                      // Freeze đang bật thật trên PC không
+    BOOL _freezeLatch;                   // YES = chế độ cố định (chạm bật/tắt), NO = giữ mới bật
+    BOOL _freezeHeld;                    // ngón tay đang giữ nút FRZ
+    BOOL _freezeTouchWasOn;              // lúc chạm xuống FRZ, Freeze có đang bật cố định không
+    BOOL _freezeDragMoved;               // lần chạm này có phải đang kéo nút đi không
+    BOOL _clusterOpen;
+    UIView *_clusterView;
+    UIButton *_teleBtn;
+    UIButton *_ghostBtn;
+    UIButton *_freezePopupBtn;
+    UIButton *_freezeBall;               // nút FRZ riêng, kéo thả khắp màn hình
+    UILabel *_freezeBallLabel;
+    NSTimer *_freezeLongTimer;
 }
 
 #pragma mark - 震动
@@ -613,6 +629,7 @@ static void FBChownSettingsToMobile(void);
     _prefs = onDisk ? [onDisk mutableCopy] : [NSMutableDictionary dictionary];
     _nutOn = [_prefs[@"NutNoiOn"] boolValue];
     _nutLinkOK = YES; // NutNoi: chưa gửi lần nào thì đừng báo lỗi vội
+    _freezeLatch = [_prefs[@"FreezeLatch"] boolValue]; // NutNoi: nhớ chế độ cố định của nút FRZ
     if (!_prefs[@"BallSize"])  _prefs[@"BallSize"]  = @(kDefaultBallSize);
 
     // 0.1.15：「关于」页的盲喂开关（验证用，默认关）
@@ -782,6 +799,7 @@ static void FBChownSettingsToMobile(void)
     _ball.layer.shadowRadius = 6.0;
     _ball.layer.shadowOffset = CGSizeMake(0.0, 2.0);
     [self.view addSubview:_ball];
+    [self ensureFreezeBall]; // NutNoi: nút FRZ kéo thả riêng, hiện cùng lúc với cầu chính
     [self applyBallStyle];
 
     if ([self.view isKindOfClass:[FBPassThroughView class]]) {
@@ -1007,17 +1025,25 @@ static void FBChownSettingsToMobile(void)
     });
 }
 
-/// 根视图的可吃触摸区域：球 ∪ 菜单
+/// 根视图的可吃触摸区域：球 ∪ 菜单 ∪ popup ∪ nút FRZ
+/// (NutNoi: ngoài các nút này, chạm phải xuyên xuống app phía sau — popup mở
+///  vẫn thao tác app được, không nuốt cả màn hình như menu cũ.)
 - (void)updatePassThroughRegion
 {
     if (![self.view isKindOfClass:[FBPassThroughView class]]) return;
     FBPassThroughView *ptv = (FBPassThroughView *)self.view;
+    if (!_ball) return;
 
-    if (!_menuView) {
+    CGRect u = _ball.frame;
+    if (_menuView) u = CGRectUnion(u, _menuView.frame);
+    if (_clusterView) u = CGRectUnion(u, _clusterView.frame);
+    if (_freezeBall) u = CGRectUnion(u, _freezeBall.frame);
+
+    if (CGRectEqualToRect(u, _ball.frame)) {
         ptv.interactiveSubview = _ball;
         return;
     }
-    // 复用一个不显示的「区域视图」，frame = 球 ∪ 菜单，
+    // 复用一个不显示的「区域视图」，frame = hợp của các nút，
     // 让 pointInside: 用它算（它只看 interactiveSubview 的 bounds）。
     // userInteractionEnabled=NO → 它自己不参与 hitTest，只是块「边界板」。
     if (!_passThroughRegion) {
@@ -1026,7 +1052,7 @@ static void FBChownSettingsToMobile(void)
         _passThroughRegion.backgroundColor = [UIColor clearColor];
     }
     if (!_passThroughRegion.superview) [self.view insertSubview:_passThroughRegion atIndex:0];
-    _passThroughRegion.frame = CGRectUnion(_ball.frame, _menuView.frame);
+    _passThroughRegion.frame = u;
     ptv.interactiveSubview = _passThroughRegion;
 }
 
@@ -1078,12 +1104,259 @@ static void FBChownSettingsToMobile(void)
           d ?: @"(空)");
 }
 
-// NutNoi: send ONE line to the PC fake-lag program and wait for its OK reply.
-// BẬT -> "FREEZE_ON\n", TẮT -> "FREEZE_OFF\n" to 192.168.1.6:5555
-// (1080 on that PC is 3proxy carrying the game traffic; 5555 is the control port).
-- (void)sendFreezeCommandToPC
+// NutNoi: bật/tắt Freeze trên PC + vẽ lại 2 nút FRZ (popup + nút riêng).
+- (void)setFreezeOn:(BOOL)on
 {
-    BOOL turnOn = _nutOn;
+    if (_freezeOn == on) {
+        [self updateFreezeLooks];
+        return;
+    }
+    _freezeOn = on;
+    [self sendCommandToPC:on ? @"FREEZE_ON\n" : @"FREEZE_OFF\n"];
+    [self updateFreezeLooks];
+}
+
+- (void)updateFreezeLooks
+{
+    UIColor *onColor = [UIColor colorWithRed:0.95 green:0.55 blue:0.10 alpha:0.97];
+    UIColor *offColor = [UIColor colorWithRed:0.30 green:0.38 blue:0.50 alpha:0.97];
+    if (_freezeBall) {
+        _freezeBall.backgroundColor = _freezeOn ? onColor : offColor;
+        _freezeBallLabel.text = _freezeOn
+            ? (_freezeLatch ? @"FRZ\nLOCK" : @"FRZ\nON")
+            : (_freezeLatch ? @"FRZ\nLOCK" : @"FRZ\nHOLD");
+    }
+    if (_freezePopupBtn) {
+        _freezePopupBtn.backgroundColor = _freezeOn ? onColor : offColor;
+        [_freezePopupBtn setTitle:_freezeOn ? @"FREEZE\nON" : @"FREEZE\nOFF"
+                         forState:UIControlStateNormal];
+    }
+}
+
+- (UIButton *)nnRoundButtonWithTitle:(NSString *)title tag:(NSInteger)tag
+{
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+    b.frame = CGRectMake(0, 0, 68, 68);
+    b.layer.cornerRadius = 34.0;
+    b.layer.borderWidth = 3.0;
+    b.layer.borderColor = [UIColor whiteColor].CGColor;
+    b.titleLabel.numberOfLines = 2;
+    b.titleLabel.textAlignment = NSTextAlignmentCenter;
+    b.titleLabel.font = [UIFont boldSystemFontOfSize:12.0];
+    [b setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    [b setTitle:title forState:UIControlStateNormal];
+    b.tag = tag;
+    [b addTarget:self action:@selector(nnClusterButtonTapped:)
+forControlEvents:UIControlEventTouchUpInside];
+    return b;
+}
+
+- (void)updateClusterLooks
+{
+    UIColor *onColor = [UIColor colorWithRed:0.13 green:0.68 blue:0.30 alpha:0.97];
+    UIColor *offColor = [UIColor colorWithRed:0.30 green:0.38 blue:0.50 alpha:0.97];
+    if (_teleBtn) {
+        _teleBtn.backgroundColor = _teleOn ? onColor : offColor;
+        [_teleBtn setTitle:_teleOn ? @"TELE\nON" : @"TELE\nOFF" forState:UIControlStateNormal];
+    }
+    if (_ghostBtn) {
+        _ghostBtn.backgroundColor = _ghostOn ? onColor : offColor;
+        [_ghostBtn setTitle:_ghostOn ? @"GHOST\nON" : @"GHOST\nOFF" forState:UIControlStateNormal];
+    }
+    [self updateFreezeLooks];
+}
+
+- (void)nnClusterButtonTapped:(UIButton *)sender
+{
+    [self noteUserActivity];
+    if (sender == _teleBtn) {
+        _teleOn = !_teleOn;
+        [self sendCommandToPC:_teleOn ? @"TELE_ON\n" : @"TELE_OFF\n"];
+    } else if (sender == _ghostBtn) {
+        _ghostOn = !_ghostOn;
+        [self sendCommandToPC:_ghostOn ? @"GHOST_ON\n" : @"GHOST_OFF\n"];
+    } else if (sender == _freezePopupBtn) {
+        // Nút FRZ trong popup = kiểu cố định: chạm là khóa Freeze bật/tắt.
+        if (_freezeOn) {
+            [self setFreezeOn:NO];
+        } else {
+            _freezeLatch = YES;
+            _prefs[@"FreezeLatch"] = @YES;
+            [self savePrefs];
+            [self setFreezeOn:YES];
+        }
+    }
+    [self updateClusterLooks];
+}
+
+- (void)toggleCluster
+{
+    if (_clusterView) {
+        [_clusterView removeFromSuperview];
+        _clusterView = nil;
+        _teleBtn = nil;
+        _ghostBtn = nil;
+        _freezePopupBtn = nil;
+        _clusterOpen = NO;
+        [self updatePassThroughRegion];
+        [self applyBallStyle];
+        FBLog(@"NutNoi: dong popup TELE/GHOST/FREEZE");
+        return;
+    }
+    [self noteUserActivity];
+    CGFloat bw = 76.0;
+    CGFloat bh = 3 * 68.0 + 2 * 10.0; // 3 nút tròn 68 + 2 khe 10
+    CGRect sb = [self screenBounds];
+    CGFloat cx = CGRectGetMidX(_ball.frame) > CGRectGetMidX(sb) / 2.0
+        ? CGRectGetMinX(_ball.frame) - bw - 10.0
+        : CGRectGetMaxX(_ball.frame) + 10.0;
+    cx = MAX(4.0, MIN(cx, CGRectGetMaxX(sb) - bw - 4.0));
+    CGFloat cy = CGRectGetMidY(_ball.frame) - bh / 2.0;
+    cy = MAX(56.0, MIN(cy, CGRectGetMaxY(sb) - bh - 20.0));
+
+    UIView *cluster = [[UIView alloc] initWithFrame:CGRectMake(cx, cy, bw, bh)];
+    cluster.backgroundColor = [UIColor clearColor];
+
+    _teleBtn = [self nnRoundButtonWithTitle:@"TELE\nOFF" tag:1];
+    _teleBtn.center = CGPointMake(bw / 2.0, 34.0);
+    _ghostBtn = [self nnRoundButtonWithTitle:@"GHOST\nOFF" tag:2];
+    _ghostBtn.center = CGPointMake(bw / 2.0, 34.0 + 78.0);
+    _freezePopupBtn = [self nnRoundButtonWithTitle:@"FREEZE\nOFF" tag:3];
+    _freezePopupBtn.center = CGPointMake(bw / 2.0, 34.0 + 156.0);
+    [cluster addSubview:_teleBtn];
+    [cluster addSubview:_ghostBtn];
+    [cluster addSubview:_freezePopupBtn];
+
+    _clusterView = cluster;
+    _clusterOpen = YES;
+    [self.view addSubview:cluster];
+    [self.view bringSubviewToFront:cluster];
+    if (_freezeBall) [self.view bringSubviewToFront:_freezeBall];
+    [self updateClusterLooks];
+    [self updatePassThroughRegion];
+    [self applyBallStyle];
+    FBLog(@"NutNoi: mo popup TELE/GHOST/FREEZE tai %@", NSStringFromCGRect(cluster.frame));
+}
+
+// NutNoi: nút FRZ riêng — kéo thả khắp màn hình, GIỮ = bật Freeze, THẢ = tắt.
+// Giữ lâu 0.7 giây = đổi chế độ cố định (chạm bật / chạm tắt), giữ lâu lần nữa = về chế độ giữ.
+- (void)ensureFreezeBall
+{
+    if (_freezeBall) return;
+    CGFloat side = 60.0;
+    CGPoint center;
+    NSNumber *fx = _prefs[@"FreezeBallX"];
+    NSNumber *fy = _prefs[@"FreezeBallY"];
+    if (fx && fy && [fx doubleValue] > 0 && [fy doubleValue] > 0) {
+        center = CGPointMake([fx doubleValue], [fy doubleValue]);
+    } else {
+        center = CGPointMake(CGRectGetMidX(_ball.frame), CGRectGetMidY(_ball.frame) + 84.0);
+    }
+    center = [self clampedCenter:center];
+
+    _freezeBall = [UIButton buttonWithType:UIButtonTypeCustom];
+    _freezeBall.frame = CGRectMake(center.x - side / 2.0, center.y - side / 2.0, side, side);
+    _freezeBall.layer.cornerRadius = side / 2.0;
+    _freezeBall.layer.borderWidth = 3.0;
+    _freezeBall.layer.borderColor = [UIColor whiteColor].CGColor;
+    _freezeBall.layer.shadowColor = [UIColor blackColor].CGColor;
+    _freezeBall.layer.shadowOpacity = 0.35;
+    _freezeBall.layer.shadowRadius = 6.0;
+    _freezeBall.layer.shadowOffset = CGSizeMake(0.0, 2.0);
+
+    _freezeBallLabel = [[UILabel alloc] initWithFrame:_freezeBall.bounds];
+    _freezeBallLabel.textAlignment = NSTextAlignmentCenter;
+    _freezeBallLabel.textColor = [UIColor whiteColor];
+    _freezeBallLabel.font = [UIFont boldSystemFontOfSize:11.0];
+    _freezeBallLabel.numberOfLines = 2;
+    _freezeBallLabel.userInteractionEnabled = NO;
+    [_freezeBall addSubview:_freezeBallLabel];
+
+    [_freezeBall addTarget:self action:@selector(nnFreezeTouchDown:)
+          forControlEvents:UIControlEventTouchDown];
+    [_freezeBall addTarget:self action:@selector(nnFreezeTouchUp:)
+          forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside |
+                             UIControlEventTouchCancel];
+    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc]
+        initWithTarget:self action:@selector(nnFreezePan:)];
+    pan.cancelsTouchesInView = NO; // đang kéo vẫn tính là "đang giữ" cho Freeze
+    [_freezeBall addGestureRecognizer:pan];
+
+    [self.view addSubview:_freezeBall];
+    [self updateFreezeLooks];
+    [self updatePassThroughRegion];
+    FBLog(@"NutNoi: nut FRZ rieng tai %@", NSStringFromCGRect(_freezeBall.frame));
+}
+
+- (void)nnFreezeLongTimerFired
+{
+    _freezeLongTimer = nil;
+    if (_freezeDragMoved) return; // đang kéo đi thì không đổi chế độ
+    _freezeLatch = !_freezeLatch;
+    _prefs[@"FreezeLatch"] = @(_freezeLatch);
+    [self savePrefs];
+    FBLog(@"NutNoi: FRZ chuyen che do %@", _freezeLatch ? @"CO DINH (LOCK)" : @"GIU MOI BAT (HOLD)");
+    [self updateFreezeLooks];
+}
+
+- (void)nnFreezeTouchDown:(UIButton *)sender
+{
+    [self noteUserActivity];
+    _freezeHeld = YES;
+    _freezeDragMoved = NO;
+    _freezeTouchWasOn = (_freezeOn && _freezeLatch);
+    if (!_freezeOn) [self setFreezeOn:YES];
+    [_freezeLongTimer invalidate];
+    _freezeLongTimer = [NSTimer scheduledTimerWithTimeInterval:0.7
+                                                        target:self
+                                                      selector:@selector(nnFreezeLongTimerFired)
+                                                      userInfo:nil repeats:NO];
+}
+
+- (void)nnFreezeTouchUp:(UIButton *)sender
+{
+    [_freezeLongTimer invalidate];
+    _freezeLongTimer = nil;
+    _freezeHeld = NO;
+    if (_freezeLatch) {
+        // Chế độ cố định: chạm (không kéo) vào lúc đang bật -> tắt.
+        if (_freezeTouchWasOn && !_freezeDragMoved) [self setFreezeOn:NO];
+    } else {
+        // Chế độ giữ: thả tay ra là tắt.
+        [self setFreezeOn:NO];
+    }
+    _freezeTouchWasOn = NO;
+    _freezeDragMoved = NO;
+}
+
+- (void)nnFreezePan:(UIPanGestureRecognizer *)g
+{
+    UIView *v = g.view;
+    if (!v) return;
+    CGPoint p = [g translationInView:v.superview];
+    if (fabs(p.x) + fabs(p.y) > 10.0 && !_freezeDragMoved) {
+        _freezeDragMoved = YES;
+        [_freezeLongTimer invalidate];
+        _freezeLongTimer = nil;
+    }
+    CGPoint c = CGPointMake(v.center.x + p.x, v.center.y + p.y);
+    v.center = [self clampedCenter:c];
+    [g setTranslation:CGPointZero inView:v.superview];
+    if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateFailed) {
+        _prefs[@"FreezeBallX"] = @(v.center.x);
+        _prefs[@"FreezeBallY"] = @(v.center.y);
+        [self savePrefs];
+        [self updatePassThroughRegion];
+    }
+}
+
+// NutNoi: send ONE line to the PC fake-lag program and wait for its OK reply.
+// Lines: "FREEZE_ON\n" / "FREEZE_OFF\n" / "TELE_ON\n" / ... to 192.168.1.6:5555
+// (1080 on that PC is 3proxy carrying the game traffic; 5555 is the control port).
+- (void)sendCommandToPC:(NSString *)line
+{
+    NSString *trimmed = [line stringByTrimmingCharactersInSet:
+                         [NSCharacterSet whitespaceAndNewlineCharacterSet]];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
         BOOL ok = NO;
         NSString *reply = @"";
@@ -1100,8 +1373,8 @@ static void FBChownSettingsToMobile(void)
             addr.sin_port = htons(5555);
             inet_pton(AF_INET, "192.168.1.6", &addr.sin_addr);
             if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0) {
-                const char *line = turnOn ? "FREEZE_ON\n" : "FREEZE_OFF\n";
-                if (send(fd, line, strlen(line), 0) > 0) {
+                const char *msg = [line UTF8String];
+                if (send(fd, msg, strlen(msg), 0) > 0) {
                     char buf[128];
                     ssize_t n = recv(fd, buf, sizeof(buf) - 1, 0);
                     if (n > 0) {
@@ -1115,7 +1388,7 @@ static void FBChownSettingsToMobile(void)
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             self->_nutLinkOK = ok;
-            FBLog(@"NutNoi PC gui lenh %@ -> %@ (reply: %@)", turnOn ? @"FREEZE_ON" : @"FREEZE_OFF",
+            FBLog(@"NutNoi PC gui lenh %@ -> %@ (reply: %@)", trimmed,
                   ok ? @"OK" : @"LOI", [reply stringByTrimmingCharactersInSet:
                                         [NSCharacterSet whitespaceAndNewlineCharacterSet]]);
             [self applyBallStyle];
@@ -1181,15 +1454,10 @@ static void FBChownSettingsToMobile(void)
         return;
     }
 
-    _nutOn = !_nutOn;
-    _prefs[@"NutNoiOn"] = @(_nutOn);
-    [self savePrefs];
-    [self applyBallStyle];
-    // Tell the VPN tunnel (and the Free Fire tweak) about the new state.
-    NNSetDelayEnabled(_nutOn);
-    // NutNoi: also send the one-line FREEZE command to the PC program.
-    [self sendFreezeCommandToPC];
-    FBLog(@"NutNoi: %@", _nutOn ? @"BẬT" : @"TẮT");
+    // NutNoi: chạm cầu chính = mở/đóng popup TELE / GHOST / FREEZE.
+    // (Freeze giữ-thả nằm ở nút FRZ riêng; cầu chính không còn tự bật Freeze nữa.)
+    [self toggleCluster];
+    FBLog(@"NutNoi: popup %@", _clusterOpen ? @"MO" : @"DONG");
 }
 
 /// 手势（单击 / 双击 / 长按）触发动作时的统一入口。
@@ -1579,6 +1847,11 @@ static void FBChownSettingsToMobile(void)
         return;
     }
 
+    // NutNoi: đang kéo cầu chính thì đóng popup TELE/GHOST/FREEZE cho khỏi vướng.
+    if (_clusterView && g.state == UIGestureRecognizerStateBegan) {
+        [self toggleCluster];
+    }
+
     // ⚠️ 0.1.18：窗口是全屏的、不跟着手指走 —— 直接按**根视图坐标（= 屏幕坐标）**移动球。
     //    （以前是移动窗口，还得每帧把窗口坐标换算回屏幕坐标，那个反馈环的坑现在不存在了。）
     CGPoint p = [g locationInView:self.view];
@@ -1733,7 +2006,8 @@ static void FBChownSettingsToMobile(void)
 ///                `NO` = 贴图读不出来（多半是另一个进程正在改写它），调用方据此决定要不要重试。
 - (BOOL)applyBallStyle
 {
-    // NutNoi: nút tròn xanh = BẬT, đỏ = TẮT, có chữ rõ ràng.
+    // NutNoi: cầu chính = nút MENU mở popup TELE/GHOST/FREEZE.
+    // Xanh dương khi đóng, xanh lá khi popup đang mở; thêm "?" nếu lệnh vừa gửi lỗi.
     if (!_ball) return YES;
     _fallbackBall = NO;
     _ball.image = nil;
@@ -1741,15 +2015,12 @@ static void FBChownSettingsToMobile(void)
     if (side <= 0.0) side = [self ballSize];
     _ball.layer.cornerRadius = side / 2.0;
     _ball.layer.borderWidth = 3.0;
-    _ball.backgroundColor = _nutOn
+    _ball.backgroundColor = _clusterOpen
         ? [UIColor colorWithRed:0.13 green:0.68 blue:0.30 alpha:0.97]
-        : [UIColor colorWithRed:0.86 green:0.22 blue:0.20 alpha:0.97];
-    _ball.layer.borderColor = (_nutOn ? [UIColor whiteColor]
-                                      : [UIColor colorWithWhite:1.0 alpha:0.75]).CGColor;
+        : [UIColor colorWithRed:0.15 green:0.45 blue:0.85 alpha:0.97];
+    _ball.layer.borderColor = [UIColor whiteColor].CGColor;
     if (_stateLabel) {
-        // NutNoi: thêm "?" khi lệnh vừa rồi gửi tới PC không được OK.
-        NSString *base = _nutOn ? @"BẬT" : @"TẮT";
-        _stateLabel.text = _nutLinkOK ? base : [base stringByAppendingString:@"?"];
+        _stateLabel.text = _nutLinkOK ? @"MENU" : @"MENU?";
         _stateLabel.textColor = [UIColor whiteColor];
         _stateLabel.font = [UIFont boldSystemFontOfSize:13.0];
     }

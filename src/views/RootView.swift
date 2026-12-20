@@ -50,7 +50,7 @@ struct RootView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Cách dùng").font(.headline)
                     Text("1. Bật công tắc trên. Nút tròn sẽ hiện trên mọi app.")
-                    Text("2. Bấm nút tròn để đổi BẬT / TẮT.")
+                    Text("2. Bấm nút MENU để mở Tele / Ghost / Freeze. Nút FRZ kéo thả được: giữ là Freeze, thả là tắt; giữ lâu 0.7s để khóa cố định.")
                     Text("3. Giữ nút tròn kéo để di chuyển.")
                 }
                 .font(.subheadline)
