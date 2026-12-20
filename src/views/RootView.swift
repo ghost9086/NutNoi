@@ -23,6 +23,7 @@ struct RootView: View {
     // NutNoi 0.2.14: khóa đứng yên cho TELE / GHOST.
     @State private var lockTele = BallSettings.bool("LockTeleBall", default: false)
     @State private var lockGhost = BallSettings.bool("LockGhostBall", default: false)
+    @State private var lockFreeze = BallSettings.bool("LockFreezeBall", default: false)
     // NutNoi 0.2.5: chỉnh to/nhỏ nút FREEZE nổi.
     @State private var freezeSize: Double = BallSettings.double("FreezeBallSize", default: 60)
 
@@ -72,6 +73,8 @@ struct RootView: View {
                             onText: "KHÓA", offText: "MỞ", key: "LockTeleBall")
                     prefRow("Khóa GHOST", isOn: $lockGhost,
                             onText: "KHÓA", offText: "MỞ", key: "LockGhostBall")
+                    prefRow("Khóa FREEZE", isOn: $lockFreeze,
+                            onText: "KHÓA", offText: "MỞ", key: "LockFreezeBall")
                     // NutNoi 0.2.5: chỉnh to/nhỏ nút FREEZE nổi (lưu lại, áp dụng ngay).
                     HStack {
                         Text("Cỡ nút FREEZE")

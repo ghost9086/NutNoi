@@ -526,6 +526,7 @@ static const CGFloat kMenuMaxHeightGap = 76.0;   // 菜单最多占「屏高 −
     UILabel *_ghostBallLabel;
     BOOL _teleLocked;                   // NutNoi 0.2.14: khóa đứng yên (chạm/kéo không ăn)
     BOOL _ghostLocked;
+    BOOL _freezeLocked;                 // NutNoi 0.2.16: khóa đứng yên cho FREEZE
     NSTimer *_freezeLongTimer;
     CGPoint _freezeTouchStart;
 }
@@ -1209,7 +1210,9 @@ static void FBChownSettingsToMobile(void)
     BOOL on = [self isFreezeReallyOn];
     if (_freezeBall) {
         _freezeBall.backgroundColor = on ? onColor : offColor;
-        if (_freezeLatch) {
+        if (_freezeLocked) {
+            _freezeBallLabel.text = @"FREEZE\nPIN";
+        } else if (_freezeLatch) {
             _freezeBallLabel.text = _freezeLatchOn ? @"FREEZE\nLOCK" : @"FREEZE\nTAP";
         } else {
             _freezeBallLabel.text = on ? @"FREEZE\nON" : @"FREEZE\nHOLD";
@@ -1399,6 +1402,7 @@ forControlEvents:UIControlEventTouchUpInside];
 // NutNoi 0.2.9: GIỮ nút FREEZE (0.12s) = bật; NHẢ = tắt.
 - (void)nnFreezeHold:(UILongPressGestureRecognizer *)g
 {
+    if (_freezeLocked) return;   // 0.2.16: đang khóa đứng yên
     [self noteUserActivity];
     if (g.state == UIGestureRecognizerStateBegan) {
         if (!_freezeLatch) {
@@ -1429,7 +1433,7 @@ forControlEvents:UIControlEventTouchUpInside];
 - (void)nnFreezePan:(UIPanGestureRecognizer *)g
 {
     UIView *v = g.view;
-    if (!v) return;
+    if (!v || _freezeLocked) return;   // 0.2.16: đang khóa đứng yên
     CGPoint p = [g translationInView:v.superview];
 
     if (g.state == UIGestureRecognizerStateBegan) {
@@ -2308,8 +2312,10 @@ forControlEvents:UIControlEventTouchUpInside];
     //   userInteractionEnabled=NO -> cử chỉ không chạy, chạm/kéo đều không ăn.
     _teleLocked = _prefs[@"LockTeleBall"] ? [_prefs[@"LockTeleBall"] boolValue] : NO;
     _ghostLocked = _prefs[@"LockGhostBall"] ? [_prefs[@"LockGhostBall"] boolValue] : NO;
+    _freezeLocked = _prefs[@"LockFreezeBall"] ? [_prefs[@"LockFreezeBall"] boolValue] : NO;
     if (_ball) _ball.userInteractionEnabled = !_teleLocked;
     if (_ghostBall) _ghostBall.userInteractionEnabled = !_ghostLocked;
+    if (_freezeBall) _freezeBall.userInteractionEnabled = !_freezeLocked;
 
     [self updatePassThroughRegion];
     [self applyBallStyle];
