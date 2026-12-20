@@ -744,7 +744,15 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
         // ⚠️ 0.1.22：菜单开着时**整屏都接管** —— 那一下如果不在菜单上，
         //    作用就是把菜单关掉。要是只接管菜单矩形，用户点外面我们根本收不到，
         //    菜单就永远关不掉。
-        BOOL takeOverArea = onBall || onMenu || gFBBlindFeed || gFBConsumeWholeScreen;
+        // NutNoi 0.2.1: nút popup (TELE/GHOST/FREEZE) và nút FRZ cũng phải được
+        // chuyển chạm, không chỉ quả cầu chính. Hỏi thẳng cây view: điểm này thuộc
+        // về nút nào không (FBPassThroughView đã trả nil cho vùng trống).
+        UIView *earlyHit = [window hitTest:winPt withEvent:nil];
+        UIView *rootView = window.rootViewController.view;
+        BOOL onExtraButton = (earlyHit && earlyHit != window && earlyHit != rootView
+                              && earlyHit != ball && earlyHit != menuView);
+        BOOL takeOverArea = onBall || onMenu || gFBBlindFeed || gFBConsumeWholeScreen
+                            || onExtraButton;
 
         // ---- 0.1.17：手指不会瞬移 ----
         // 触点还活着时，新事件的点离上一次喂过的点太远（>90pt 且隔了 30ms 以上），

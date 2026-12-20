@@ -49,6 +49,13 @@ void NNSetDelayEnabled(BOOL enabled);
 @interface BallRootViewController ()
 - (BOOL)applyBallStyle;   // 0.1.21：返回「这一轮有没有真的拿到贴图」
 - (void)applyLayout;
+// NutNoi 0.2.1: Freeze có 3 nguồn trạng thái riêng (giữ nút FRZ / khóa / popup).
+- (BOOL)isFreezeReallyOn;
+- (void)syncFreezeToPC;
+- (void)setFreezeSource:(int)which on:(BOOL)on;
+- (void)updateFreezeLooks;
+- (void)ensureFreezeBall;
+- (void)toggleCluster;
 - (void)writeStyleDiag:(NSString *)source;
 // 0.1.22 菜单浮层（互相调用，先声明）
 - (void)openQuickMenu;
@@ -155,6 +162,9 @@ static void FBHapticPlay(FBHapticKind kind, CGFloat intensity)
 ///    真出事了还有最后的兜底：**重启手机**（悬浮球不是守护进程，不开机自启。
 @interface FBPassThroughView : UIView
 @property (nonatomic, weak) UIView *interactiveSubview;
+// NutNoi 0.2.1: nhiều vùng bấm cùng lúc (cầu chính, popup, nút FRZ) thay vì
+// một khung bao chữ nhật lớn — khung bao cũ ăn chạm cả vùng trống giữa các nút.
+@property (nonatomic, strong) NSArray<UIView *> *interactiveSubviews;
 @end
 
 @implementation FBPassThroughView
@@ -168,6 +178,22 @@ static const CGFloat kBallTouchSlack = 10.0;
     // ⚠️ 0.1.19：原来这里 `return [super pointInside:...]` —— 球还没建好的那一瞬间
     //    （viewDidLoad 还没跑到 setInteractiveSubview:）整屏触摸都会被这个全屏根视图吃掉。
     //    「没有球」= 「这里不该吃任何触摸」，必须返回 NO。
+    // NutNoi 0.2.1: danh sách nhiều vùng (ưu tiên) — điểm nào nằm trong BẤT KỲ nút nào
+    //   mới được coi là của mình; vùng trống giữa các nút vẫn xuyên xuống app phía sau.
+    NSArray<UIView *> *views = self.interactiveSubviews;
+    if (views.count > 0) {
+        for (UIView *v in views) {
+            if (!v || v.hidden || v.alpha <= 0.01) continue;
+            CGRect r = [self convertRect:v.bounds fromView:v];
+            r = CGRectInset(r, -kBallTouchSlack, -kBallTouchSlack);
+            if (CGRectContainsPoint(r, point)) {
+                FBProbeTouchHit(YES);
+                return YES;
+            }
+        }
+        FBProbeTouchHit(NO);
+        return NO;
+    }
     if (!self.interactiveSubview) return NO;
 
     // ⚠️ 0.1.19：改用 convertRect:fromView: 换算，而不是直接拿 `interactiveSubview.frame`。
@@ -185,6 +211,14 @@ static const CGFloat kBallTouchSlack = 10.0;
     //    这正是我们要的：说明系统没在拿我们这个全屏窗口做命中测试。
     FBProbeTouchHit(inside);
     return inside;
+}
+
+// NutNoi 0.2.1: nếu điểm chạm rơi vào vùng trống (không trúng nút nào) thì nhả tay
+// hoàn toàn cho app phía sau, thay vì để chính view này nuốt cú chạm.
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event
+{
+    UIView *hit = [super hitTest:point withEvent:event];
+    return hit == self ? nil : hit;
 }
 
 @end
@@ -445,19 +479,29 @@ static const CGFloat kMenuMaxHeightGap = 76.0;   // 菜单最多占「屏高 −
     // NutNoi: popup cluster (TELE/GHOST/FREEZE) + riêng nút FRZ kéo thả được.
     BOOL _teleOn;
     BOOL _ghostOn;
-    BOOL _freezeOn;                      // Freeze đang bật thật trên PC không
-    BOOL _freezeLatch;                   // YES = chế độ cố định (chạm bật/tắt), NO = giữ mới bật
-    BOOL _freezeHeld;                    // ngón tay đang giữ nút FRZ
-    BOOL _freezeTouchWasOn;              // lúc chạm xuống FRZ, Freeze có đang bật cố định không
-    BOOL _freezeDragMoved;               // lần chạm này có phải đang kéo nút đi không
+    // ⚠️ 0.2.1: TRƯỚC ĐÂY popup và nút FRZ dùng CHUNG một biến _freezeOn nên
+    //   bấm bên này phá bên kia. Giờ có 3 trạng thái riêng, Freeze thật trên PC =
+    //   cái nào cũng đang bật (OR):
+    //     _freezeHoldActive = đang giữ nút FRZ (giữ = bật, thả = tắt)
+    //     _freezeLatchOn    = đã khóa cố định từ nút FRZ
+    //     _freezePopupOn    = công tắc FREEZE trong popup
+    BOOL _freezeHoldActive;
+    BOOL _freezeLatchOn;
+    BOOL _freezePopupOn;
+    BOOL _freezeLatch;                   // YES = nút FRZ dùng kiểu cố định, NO = giữ mới bật
+    BOOL _freezeDragMoved;               // đang kéo nút FRZ đi chỗ khác
+    BOOL _freezeLongFired;               // giữ lâu 0.7s đã kích hoạt trong lần chạm này
+    BOOL _freezePanActive;
+    BOOL _freezeSentState;               // trạng thái tổng đã gửi sang PC lần cuối
     BOOL _clusterOpen;
     UIView *_clusterView;
     UIButton *_teleBtn;
     UIButton *_ghostBtn;
     UIButton *_freezePopupBtn;
-    UIButton *_freezeBall;               // nút FRZ riêng, kéo thả khắp màn hình
+    UIView *_freezeBall;                // ⚠️ UIView, KHÔNG phải UIButton (xem ensureFreezeBall)
     UILabel *_freezeBallLabel;
     NSTimer *_freezeLongTimer;
+    CGPoint _freezeTouchStart;
 }
 
 #pragma mark - 震动
@@ -1025,35 +1069,24 @@ static void FBChownSettingsToMobile(void)
     });
 }
 
-/// 根视图的可吃触摸区域：球 ∪ 菜单 ∪ popup ∪ nút FRZ
-/// (NutNoi: ngoài các nút này, chạm phải xuyên xuống app phía sau — popup mở
-///  vẫn thao tác app được, không nuốt cả màn hình như menu cũ.)
+/// 根视图的可吃触摸区域：từng nút thật (cầu, menu, popup, FRZ)
+/// (NutNoi 0.2.1: KHÔNG còn dùng khung bao chữ nhật lớn — vùng trống giữa các
+///  nút được xuyên xuống app phía sau, đúng yêu cầu "popup vẫn thao tác được".)
 - (void)updatePassThroughRegion
 {
     if (![self.view isKindOfClass:[FBPassThroughView class]]) return;
     FBPassThroughView *ptv = (FBPassThroughView *)self.view;
     if (!_ball) return;
 
-    CGRect u = _ball.frame;
-    if (_menuView) u = CGRectUnion(u, _menuView.frame);
-    if (_clusterView) u = CGRectUnion(u, _clusterView.frame);
-    if (_freezeBall) u = CGRectUnion(u, _freezeBall.frame);
+    NSMutableArray<UIView *> *list = [NSMutableArray arrayWithObject:_ball];
+    if (_menuView) [list addObject:_menuView];
+    if (_clusterView) {
+        for (UIView *v in _clusterView.subviews) [list addObject:v];
+    }
+    if (_freezeBall) [list addObject:_freezeBall];
 
-    if (CGRectEqualToRect(u, _ball.frame)) {
-        ptv.interactiveSubview = _ball;
-        return;
-    }
-    // 复用一个不显示的「区域视图」，frame = hợp của các nút，
-    // 让 pointInside: 用它算（它只看 interactiveSubview 的 bounds）。
-    // userInteractionEnabled=NO → 它自己不参与 hitTest，只是块「边界板」。
-    if (!_passThroughRegion) {
-        _passThroughRegion = [[UIView alloc] initWithFrame:CGRectZero];
-        _passThroughRegion.userInteractionEnabled = NO;
-        _passThroughRegion.backgroundColor = [UIColor clearColor];
-    }
-    if (!_passThroughRegion.superview) [self.view insertSubview:_passThroughRegion atIndex:0];
-    _passThroughRegion.frame = u;
-    ptv.interactiveSubview = _passThroughRegion;
+    ptv.interactiveSubviews = list;
+    ptv.interactiveSubview = _ball; // dự phòng đường cũ
 }
 
 #pragma mark - 动作
@@ -1104,31 +1137,47 @@ static void FBChownSettingsToMobile(void)
           d ?: @"(空)");
 }
 
-// NutNoi: bật/tắt Freeze trên PC + vẽ lại 2 nút FRZ (popup + nút riêng).
-- (void)setFreezeOn:(BOOL)on
+// NutNoi: Freeze thật trên PC = một trong ba trạng thái đang bật (OR).
+- (BOOL)isFreezeReallyOn
 {
-    if (_freezeOn == on) {
-        [self updateFreezeLooks];
-        return;
-    }
-    _freezeOn = on;
-    [self sendCommandToPC:on ? @"FREEZE_ON\n" : @"FREEZE_OFF\n"];
+    return _freezeHoldActive || _freezeLatchOn || _freezePopupOn;
+}
+
+// Gửi đúng MỘT lệnh khi trạng thái tổng đổi (tránh gửi ON/OFF liên tục đánh nhau).
+- (void)syncFreezeToPC
+{
+    BOOL now = [self isFreezeReallyOn];
+    if (now == _freezeSentState) return;
+    _freezeSentState = now;
+    [self sendCommandToPC:now ? @"FREEZE_ON\n" : @"FREEZE_OFF\n"];
     [self updateFreezeLooks];
+}
+
+// Đặt một nguồn trạng thái (giữ / khóa / popup) rồi đồng bộ sang PC.
+- (void)setFreezeSource:(int)which on:(BOOL)on
+{
+    if (which == 0) _freezeHoldActive = on;
+    else if (which == 1) _freezeLatchOn = on;
+    else _freezePopupOn = on;
+    [self syncFreezeToPC];
 }
 
 - (void)updateFreezeLooks
 {
     UIColor *onColor = [UIColor colorWithRed:0.95 green:0.55 blue:0.10 alpha:0.97];
     UIColor *offColor = [UIColor colorWithRed:0.30 green:0.38 blue:0.50 alpha:0.97];
+    BOOL on = [self isFreezeReallyOn];
     if (_freezeBall) {
-        _freezeBall.backgroundColor = _freezeOn ? onColor : offColor;
-        _freezeBallLabel.text = _freezeOn
-            ? (_freezeLatch ? @"FRZ\nLOCK" : @"FRZ\nON")
-            : (_freezeLatch ? @"FRZ\nLOCK" : @"FRZ\nHOLD");
+        _freezeBall.backgroundColor = on ? onColor : offColor;
+        if (_freezeLatch) {
+            _freezeBallLabel.text = _freezeLatchOn ? @"FRZ\nLOCK" : @"FRZ\nTAP";
+        } else {
+            _freezeBallLabel.text = on ? @"FRZ\nON" : @"FRZ\nHOLD";
+        }
     }
     if (_freezePopupBtn) {
-        _freezePopupBtn.backgroundColor = _freezeOn ? onColor : offColor;
-        [_freezePopupBtn setTitle:_freezeOn ? @"FREEZE\nON" : @"FREEZE\nOFF"
+        _freezePopupBtn.backgroundColor = _freezePopupOn ? onColor : offColor;
+        [_freezePopupBtn setTitle:_freezePopupOn ? @"FREEZE\nON" : @"FREEZE\nOFF"
                          forState:UIControlStateNormal];
     }
 }
@@ -1176,15 +1225,8 @@ forControlEvents:UIControlEventTouchUpInside];
         _ghostOn = !_ghostOn;
         [self sendCommandToPC:_ghostOn ? @"GHOST_ON\n" : @"GHOST_OFF\n"];
     } else if (sender == _freezePopupBtn) {
-        // Nút FRZ trong popup = kiểu cố định: chạm là khóa Freeze bật/tắt.
-        if (_freezeOn) {
-            [self setFreezeOn:NO];
-        } else {
-            _freezeLatch = YES;
-            _prefs[@"FreezeLatch"] = @YES;
-            [self savePrefs];
-            [self setFreezeOn:YES];
-        }
+        // Công tắc FREEZE trong popup: chạm là bật/tắt, KHÔNG đụng tới nút FRZ.
+        [self setFreezeSource:2 on:!_freezePopupOn];
     }
     [self updateClusterLooks];
 }
@@ -1254,8 +1296,13 @@ forControlEvents:UIControlEventTouchUpInside];
     }
     center = [self clampedCenter:center];
 
-    _freezeBall = [UIButton buttonWithType:UIButtonTypeCustom];
-    _freezeBall.frame = CGRectMake(center.x - side / 2.0, center.y - side / 2.0, side, side);
+    // ⚠️ 0.2.1: dùng UIView thường, KHÔNG dùng UIButton.
+    //   UIButton tự xử lý chạm và thắng mọi cử chỉ khác trên cùng view → cử chỉ kéo
+    //   không bao giờ chạy (người dùng báo "nút không di chuyển được").
+    //   UIView + 3 cử chỉ (chạm / giữ lâu / kéo) thì chúng phối hợp được với nhau.
+    _freezeBall = [[UIView alloc] initWithFrame:CGRectMake(center.x - side / 2.0,
+                                                          center.y - side / 2.0, side, side)];
+    _freezeBall.userInteractionEnabled = YES;
     _freezeBall.layer.cornerRadius = side / 2.0;
     _freezeBall.layer.borderWidth = 3.0;
     _freezeBall.layer.borderColor = [UIColor whiteColor].CGColor;
@@ -1272,15 +1319,20 @@ forControlEvents:UIControlEventTouchUpInside];
     _freezeBallLabel.userInteractionEnabled = NO;
     [_freezeBall addSubview:_freezeBallLabel];
 
-    [_freezeBall addTarget:self action:@selector(nnFreezeTouchDown:)
-          forControlEvents:UIControlEventTouchDown];
-    [_freezeBall addTarget:self action:@selector(nnFreezeTouchUp:)
-          forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside |
-                             UIControlEventTouchCancel];
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc]
+        initWithTarget:self action:@selector(nnFreezeTapped:)];
     UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc]
         initWithTarget:self action:@selector(nnFreezePan:)];
-    pan.cancelsTouchesInView = NO; // đang kéo vẫn tính là "đang giữ" cho Freeze
+    UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc]
+        initWithTarget:self action:@selector(nnFreezeLongPressed:)];
+    lp.minimumPressDuration = 0.7;
+    lp.allowableMovement = 24.0;
+    // Kéo thắng giữ lâu khi tay đi xa; chạm chỉ ăn khi không kéo, không giữ.
+    [tap requireGestureRecognizerToFail:pan];
+    [tap requireGestureRecognizerToFail:lp];
+    [_freezeBall addGestureRecognizer:tap];
     [_freezeBall addGestureRecognizer:pan];
+    [_freezeBall addGestureRecognizer:lp];
 
     [self.view addSubview:_freezeBall];
     [self updateFreezeLooks];
@@ -1288,45 +1340,32 @@ forControlEvents:UIControlEventTouchUpInside];
     FBLog(@"NutNoi: nut FRZ rieng tai %@", NSStringFromCGRect(_freezeBall.frame));
 }
 
-- (void)nnFreezeLongTimerFired
+// Giữ lâu 0.7s = đổi chế độ nút FRZ (HOLD <-> LOCK). Không gửi lệnh gì sang PC.
+- (void)nnFreezeLongPressed:(UILongPressGestureRecognizer *)g
 {
-    _freezeLongTimer = nil;
-    if (_freezeDragMoved) return; // đang kéo đi thì không đổi chế độ
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    _freezeLongFired = YES;
+    // Đang giữ thì nhả Freeze ra trước cho sạch, rồi đổi chế độ.
+    if (_freezeHoldActive) [self setFreezeSource:0 on:NO];
     _freezeLatch = !_freezeLatch;
     _prefs[@"FreezeLatch"] = @(_freezeLatch);
     [self savePrefs];
-    FBLog(@"NutNoi: FRZ chuyen che do %@", _freezeLatch ? @"CO DINH (LOCK)" : @"GIU MOI BAT (HOLD)");
+    FBLog(@"NutNoi: FRZ chuyen che do %@", _freezeLatch ? @"LOCK (cham)" : @"HOLD (giu)");
     [self updateFreezeLooks];
 }
 
-- (void)nnFreezeTouchDown:(UIButton *)sender
+// Chạm (không kéo, không giữ lâu):
+//   - HOLD: bật Freeze luôn (vì chạm thường rất ngắn, giữ mới là chính)
+//   - LOCK: đảo trạng thái khóa
+- (void)nnFreezeTapped:(UITapGestureRecognizer *)g
 {
     [self noteUserActivity];
-    _freezeHeld = YES;
-    _freezeDragMoved = NO;
-    _freezeTouchWasOn = (_freezeOn && _freezeLatch);
-    if (!_freezeOn) [self setFreezeOn:YES];
-    [_freezeLongTimer invalidate];
-    _freezeLongTimer = [NSTimer scheduledTimerWithTimeInterval:0.7
-                                                        target:self
-                                                      selector:@selector(nnFreezeLongTimerFired)
-                                                      userInfo:nil repeats:NO];
-}
-
-- (void)nnFreezeTouchUp:(UIButton *)sender
-{
-    [_freezeLongTimer invalidate];
-    _freezeLongTimer = nil;
-    _freezeHeld = NO;
     if (_freezeLatch) {
-        // Chế độ cố định: chạm (không kéo) vào lúc đang bật -> tắt.
-        if (_freezeTouchWasOn && !_freezeDragMoved) [self setFreezeOn:NO];
+        [self setFreezeSource:1 on:!_freezeLatchOn];
     } else {
-        // Chế độ giữ: thả tay ra là tắt.
-        [self setFreezeOn:NO];
+        [self setFreezeSource:0 on:!_freezeHoldActive];
     }
-    _freezeTouchWasOn = NO;
-    _freezeDragMoved = NO;
+    FBLog(@"NutNoi: FRZ cham -> %@", [self isFreezeReallyOn] ? @"ON" : @"OFF");
 }
 
 - (void)nnFreezePan:(UIPanGestureRecognizer *)g
@@ -1334,19 +1373,32 @@ forControlEvents:UIControlEventTouchUpInside];
     UIView *v = g.view;
     if (!v) return;
     CGPoint p = [g translationInView:v.superview];
-    if (fabs(p.x) + fabs(p.y) > 10.0 && !_freezeDragMoved) {
-        _freezeDragMoved = YES;
-        [_freezeLongTimer invalidate];
-        _freezeLongTimer = nil;
-    }
     CGPoint c = CGPointMake(v.center.x + p.x, v.center.y + p.y);
-    v.center = [self clampedCenter:c];
-    [g setTranslation:CGPointZero inView:v.superview];
-    if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateFailed) {
+
+    if (g.state == UIGestureRecognizerStateBegan) {
+        _freezePanActive = YES;
+        _freezeDragMoved = NO;
+    }
+
+    if (g.state == UIGestureRecognizerStateChanged) {
+        if (fabs(p.x) + fabs(p.y) > 8.0) {
+            _freezeDragMoved = YES;
+            // Đang kéo đi = không giữ Freeze nữa
+            if (_freezeHoldActive) [self setFreezeSource:0 on:NO];
+        }
+        v.center = [self clampedCenter:c];
+        [g setTranslation:CGPointZero inView:v.superview];
+    }
+
+    if (g.state == UIGestureRecognizerStateEnded ||
+        g.state == UIGestureRecognizerStateCancelled ||
+        g.state == UIGestureRecognizerStateFailed) {
+        _freezePanActive = NO;
         _prefs[@"FreezeBallX"] = @(v.center.x);
         _prefs[@"FreezeBallY"] = @(v.center.y);
         [self savePrefs];
         [self updatePassThroughRegion];
+        _freezeDragMoved = NO;
     }
 }
 
