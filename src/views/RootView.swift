@@ -109,18 +109,10 @@ struct RootView: View {
                             .keyboardType(.decimalPad)
                             .textFieldStyle(.roundedBorder)
                     }
-                    Toggle("TELE", isOn: Binding(get: { teleOn }, set: { want in
-                        teleOn = want
-                        nnSendLineToPC(want ? "TELE_ON" : "TELE_OFF", ip: pcIP, port: 5555) { pcReply = $0 }
-                    }))
-                    Toggle("GHOST", isOn: Binding(get: { ghostOn }, set: { want in
-                        ghostOn = want
-                        nnSendLineToPC(want ? "GHOST_ON" : "GHOST_OFF", ip: pcIP, port: 5555) { pcReply = $0 }
-                    }))
-                    Toggle("FREEZE", isOn: Binding(get: { freezeOn }, set: { want in
-                        freezeOn = want
-                        nnSendLineToPC(want ? "FREEZE_ON" : "FREEZE_OFF", ip: pcIP, port: 5555) { pcReply = $0 }
-                    }))
+                    // 0.2.6: cả hàng bấm được (trước đây chỉ viên công tắc nhỏ mới ăn).
+                    pcRow("TELE", isOn: $teleOn, onLine: "TELE_ON", offLine: "TELE_OFF")
+                    pcRow("GHOST", isOn: $ghostOn, onLine: "GHOST_ON", offLine: "GHOST_OFF")
+                    pcRow("FREEZE", isOn: $freezeOn, onLine: "FREEZE_ON", offLine: "FREEZE_OFF")
                     if !pcReply.isEmpty {
                         Text("Máy tính trả lời: \(pcReply)")
                             .font(.footnote)
@@ -212,6 +204,26 @@ struct RootView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                 diagText = NNCollectTunnelLogs() ?? ""
             }
+        }
+    }
+
+    /// 0.2.6: một hàng bật/tắt — bấm vào đâu trong hàng cũng ăn, không chỉ viên công tắc.
+    private func pcRow(_ title: String, isOn: Binding<Bool>,
+                       onLine: String, offLine: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(isOn.wrappedValue ? "BẬT" : "TẮT").bold()
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .background(Color(UIColor.tertiarySystemBackground))
+        .cornerRadius(10)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            let want = !isOn.wrappedValue
+            isOn.wrappedValue = want
+            nnSendLineToPC(want ? onLine : offLine, ip: pcIP, port: 5555) { pcReply = $0 }
         }
     }
 

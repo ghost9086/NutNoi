@@ -1364,17 +1364,18 @@ forControlEvents:UIControlEventTouchUpInside];
     }
 
     if (g.state == UIGestureRecognizerStateChanged) {
-        if (fabs(p.x) + fabs(p.y) > 8.0) {
-            if (!_freezeDragMoved) {
-                _freezeDragMoved = YES;
-                [_freezeLongTimer invalidate];
-                _freezeLongTimer = nil;
-                // Đang kéo đi = không giữ Freeze nữa
-                if (_freezeHoldActive) [self setFreezeSource:0 on:NO];
-            }
-            v.center = [self clampedCenter:CGPointMake(v.center.x + p.x, v.center.y + p.y)];
-            [g setTranslation:CGPointZero inView:v.superview];
+        // ⚠️ 0.2.6: KHÔNG so từng bước với ngưỡng 8 nữa.
+        //   Pan chỉ bắt đầu khi đã đi đủ xa, nên tới đây là chắc chắn đang kéo.
+        //   (Bản cũ: kéo chậm, mỗi bước < 8 điểm → không bao giờ nhích = "không di chuyển được".)
+        if (!_freezeDragMoved) {
+            _freezeDragMoved = YES;
+            [_freezeLongTimer invalidate];
+            _freezeLongTimer = nil;
+            // Đang kéo đi = không giữ Freeze nữa
+            if (_freezeHoldActive) [self setFreezeSource:0 on:NO];
         }
+        v.center = [self clampedCenter:CGPointMake(v.center.x + p.x, v.center.y + p.y)];
+        [g setTranslation:CGPointZero inView:v.superview];
     }
 
     if (g.state == UIGestureRecognizerStateEnded ||
@@ -1491,6 +1492,7 @@ forControlEvents:UIControlEventTouchUpInside];
     if (!v) return;
     CGPoint p = [g translationInView:v.superview];
     if (g.state == UIGestureRecognizerStateChanged) {
+        // 0.2.6: cứ Changed là dời theo đúng độ dời ngón tay (pan đã tự lọc ngưỡng).
         v.center = [self clampedCenter:CGPointMake(v.center.x + p.x, v.center.y + p.y)];
         [g setTranslation:CGPointZero inView:v.superview];
     }
