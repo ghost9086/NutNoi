@@ -247,18 +247,7 @@ extern "C" UIView *NNHitTestButtons(CGPoint p)
     return nil;
 }
 
-// NutNoi 0.2.24: phím âm lượng thật (HUDApp gọi vào) -> bật/tắt lag.
-//   Thật thà: âm lượng thật vẫn đổi theo phím (đường nghe chỉ đọc, không chặn được);
-//   đây là thêm tác dụng lag chứ không thay thế chức năng âm lượng.
-extern "C" void NNHardwareVolume(BOOL up)
-{
-    dispatch_async(dispatch_get_main_queue(), ^{
-        BallRootViewController *vc = sNNController;
-        if (!vc) return;
-        [vc setFreezeSource:0 on:up];
-        FBLog(@"NutNoi: PHIM AM LUONG %@ -> %@", up ? @"tang" : @"giam", up ? @"LAG ON" : @"LAG OFF");
-    });
-}
+
 
 /// 菜单里的一项。点它就把 key 交给 BallRootViewController 去执行。
 

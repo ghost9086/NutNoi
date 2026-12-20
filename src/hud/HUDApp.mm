@@ -108,8 +108,7 @@ static int sProbeOtherFinger = 0;
 static UIView *sFedView = nil;
 // Tìm nút nổi tại 1 điểm (do BallRootViewController cung cấp).
 extern "C" UIView *NNHitTestButtons(CGPoint p);
-// Phím âm lượng thật bấm xuống (0.2.24) - BallRootViewController xử lý.
-extern "C" void NNHardwareVolume(BOOL up);
+
 
 /// 球视图（由 BallRootViewController 在 viewDidLoad 里注册进来）。
 /// 触摸回调要靠它算「这一下是不是按在球上」。
@@ -497,22 +496,8 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
     // ⚠️ 这里不会做任何加载（预热在启动时做过了），见 FBSystemActions.mm。
     FBHIDNoteRealEvent(event);
 
-    // NutNoi 0.2.24: phím âm lượng thật -> bật/tắt lag.
-    //   Đặt TRƯỚC các nhánh thoát sớm (phím bấm không có "paths" như chạm).
-    //   Lưu ý: đường nghe là chỉ-đọc, KHÔNG chặn được việc đổi âm lượng thật
-    //   (âm lượng vẫn lên/xuống), chỉ thêm tác dụng lag.
-    {
-        int volKeyDown = 0;
-        int volKey = FBHIDVolumeKeyOf(event, &volKeyDown);
-        if (volKey != 0 && volKeyDown) {
-            static NSTimeInterval sLastVolAt = 0;
-            NSTimeInterval nowVol = [NSDate timeIntervalSinceReferenceDate];
-            if (nowVol - sLastVolAt > 0.2) {   // hai đường nghe có thể gửi trùng
-                sLastVolAt = nowVol;
-                NNHardwareVolume(volKey == 0xE9);
-            }
-        }
-    }
+    // NutNoi 0.2.30: bỏ phần phím âm lượng phần cứng (người dùng yêu cầu) -
+    //   đã kiểm tra: phím cứng không đi qua lớp HUD này. Chỉ còn nút bấm trên màn hình.
 
     // 0.1.28：推翻 0.1.27 的「真触摸优先 / 合成兜底」整段逻辑（下面那段已删）。
     // 原因：后台巨魔 App 收不到系统派发的真触摸 —— 0.1.19 自检「窗口问=0」已坐实，
@@ -1261,41 +1246,6 @@ static CFTypeRef FBStartHIDMonitor(void)
     return client;
 }
 
-// NutNoi 0.2.24: client thứ hai, nghe riêng cụm phím âm lượng.
-//   Client cũ chỉ match màn hình cảm ứng (13/4) nên không bao giờ thấy phím bấm.
-//   Consumer control = PrimaryUsagePage 12, PrimaryUsage 1.
-static CFTypeRef FBStartVolumeKeyMonitor(void)
-{
-    FBLoadObserverSymbols();
-    if (!fbRegisterEventCallback || !fbScheduleWithRunLoop || !fbCreateClientWithType) {
-        FBLog(@"NutNoi: khong nghe duoc phim am luong (thieu symbol IOHID)");
-        return NULL;
-    }
-    CFTypeRef client = fbCreateClientWithType(kCFAllocatorDefault, 1, NULL);
-    if (!client) {
-        FBLog(@"NutNoi: khong tao duoc client nghe phim am luong");
-        return NULL;
-    }
-    if (fbSetMatching) {
-        fbSetMatching(client, (__bridge CFDictionaryRef)@{ @"PrimaryUsagePage": @12,
-                                                            @"PrimaryUsage": @1 });
-    }
-    fbRegisterEventCallback(client,
-                            (void (*)(void *, void *, CFTypeRef, CFTypeRef))_HUDMonitorRouteCallback,
-                            NULL, NULL);
-    fbScheduleWithRunLoop(client, CFRunLoopGetMain(), kCFRunLoopDefaultMode);
-    // 0.2.26: log số service khớp được để biết client có thật sự nghe thấy cụm phím không.
-    NSInteger matched = -1;
-    if (fbCopyServices) {
-        CFArrayRef services = fbCopyServices(client);
-        if (services) {
-            matched = (NSInteger)CFArrayGetCount(services);
-            CFRelease(services);
-        }
-    }
-    FBLog(@"NutNoi: da nghe phim am luong (consumer page 12/1), match %ld service", (long)matched);
-    return client;   // giữ tới hết đời tiến trình
-}
 
 /// 万一 `BKSHIDEventRegisterEventCallback` 返回的真是个「事件系统客户端」，
 /// 那它八成也要「匹配 + 挂 runloop」才会送事件 —— 就顺手替它做掉。
@@ -1786,8 +1736,7 @@ int main(int argc, char *argv[])
             // 路B：IOHIDEventSystemClient 监视客户端（0.1.7 新加，有据可查的那条路）
             FBStartHIDMonitor();
 
-            // NutNoi 0.2.24: nghe thêm cụm phím âm lượng thật.
-            FBStartVolumeKeyMonitor();
+            // NutNoi 0.2.30: đã bỏ cụm phím âm lượng (không đi qua HUD).
 
             // 万一路A 返回的真是个事件系统客户端，就替它匹配 + 挂 runloop
             FBMaybeScheduleBKSRoute(bksClient);
