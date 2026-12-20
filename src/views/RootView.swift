@@ -65,6 +65,8 @@ struct RootView: View {
     @State private var teleOn = false
     @State private var ghostOn = false
     @State private var freezeOn = false
+    // NutNoi 0.2.5: chỉnh to/nhỏ nút FREEZE nổi.
+    @State private var freezeSize: Double = BallSettings.double("FreezeBallSize", default: 60)
 
     var body: some View {
         NavigationView {
@@ -123,6 +125,19 @@ struct RootView: View {
                         Text("Máy tính trả lời: \(pcReply)")
                             .font(.footnote)
                             .foregroundColor(.secondary)
+                    }
+                    // NutNoi 0.2.5: chỉnh to/nhỏ nút FREEZE nổi (lưu lại, áp dụng ngay).
+                    HStack {
+                        Text("Cỡ nút FREEZE")
+                        Slider(value: $freezeSize, in: 40...100, step: 2, onEditingChanged: { editing in
+                            if !editing {
+                                BallSettings.set(freezeSize, "FreezeBallSize")
+                                BallSettings.notifyReload()
+                            }
+                        })
+                        Text("\(Int(freezeSize))")
+                            .font(.footnote)
+                            .frame(width: 30)
                     }
                 }
                 .padding(16)

@@ -1286,7 +1286,7 @@ forControlEvents:UIControlEventTouchUpInside];
 - (void)ensureFreezeBall
 {
     if (_freezeBall) return;
-    CGFloat side = 60.0;
+    CGFloat side = [self freezeBallSide];
     CGPoint center;
     NSNumber *fx = _prefs[@"FreezeBallX"];
     NSNumber *fy = _prefs[@"FreezeBallY"];
@@ -1398,6 +1398,29 @@ forControlEvents:UIControlEventTouchUpInside];
 }
 
 // NutNoi 0.2.4: nút GHOST nổi — chạm bật/tắt, kéo đi chỗ khác, nhớ vị trí.
+// NutNoi 0.2.5: áp cỡ nút FREEZE từ cài đặt trong app (thanh trượt "Cỡ nút FREEZE").
+- (CGFloat)freezeBallSide
+{
+    CGFloat side = 60.0;
+    NSNumber *n = _prefs[@"FreezeBallSize"];
+    if ([n isKindOfClass:[NSNumber class]]) side = MAX(30.0, MIN(120.0, [n doubleValue]));
+    return side;
+}
+
+- (void)applyAuxSizes
+{
+    if (!_freezeBall) return;
+    CGFloat side = [self freezeBallSide];
+    if (fabs(_freezeBall.bounds.size.width - side) < 0.5) return;
+    CGPoint c = _freezeBall.center;
+    _freezeBall.bounds = CGRectMake(0, 0, side, side);
+    _freezeBall.center = c;
+    _freezeBall.layer.cornerRadius = side / 2.0;
+    _freezeBallLabel.frame = _freezeBall.bounds;
+    [self updatePassThroughRegion];
+    FBLog(@"NutNoi: co nut FREEZE = %.0f", side);
+}
+
 - (void)ensureGhostBall
 {
     if (_ghostBall) return;
@@ -2203,6 +2226,7 @@ forControlEvents:UIControlEventTouchUpInside];
 - (void)reloadSettings
 {
     [self loadPrefs];
+    [self applyAuxSizes];    // NutNoi 0.2.5: cỡ nút FREEZE chỉnh từ app
     [self applyBallStyle];   // 样式可能被改了，先换图再排布局
     [self applyLayout];
 
