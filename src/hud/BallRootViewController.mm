@@ -1246,7 +1246,7 @@ static void FBChownSettingsToMobile(void)
     _freezeBall.backgroundColor = on
         ? [UIColor colorWithRed:0.95 green:0.55 blue:0.10 alpha:0.97]
         : [UIColor colorWithRed:0.30 green:0.38 blue:0.50 alpha:0.97];
-    _freezeBallLabel.text = on ? @"FREEZE\nON" : @"FREEZE\n+/−";
+    _freezeBallLabel.text = on ? @"FREEZE\nON" : @"FREEZE";
     _freezeBallLabel.font = [UIFont boldSystemFontOfSize:10.0];
     _freezeBall.layer.borderColor = (_freezeLocked ? [UIColor yellowColor]
                                                   : [UIColor whiteColor]).CGColor;
@@ -1421,20 +1421,19 @@ forControlEvents:UIControlEventTouchUpInside];
     return (a.view == _freezeBall && b.view == _freezeBall);
 }
 
-// NutNoi 0.2.23 (người dùng chốt): nút thứ 3 = LAG.
-//   Chạm nửa TRÊN (+) = bật freezze/lag, nửa DƯỚI (−) = tắt. Không đổi âm lượng thật.
+// NutNoi 0.2.31 (người dùng yêu cầu): nút FREEZE chỉ còn CHẠM ĐƠN THUẦN.
+//   Chạm khi đang tắt = bật; chạm khi đang bật = tắt ngay.
+//   Bật rồi 2,5 giây không tự tắt thì tự tắt (yêu cầu trước đó).
 - (void)nnVolumeTapped:(UITapGestureRecognizer *)g
 {
     [self noteUserActivity];
-    CGPoint p = [g locationInView:_freezeBall];
-    BOOL up = p.y < _freezeBall.bounds.size.height / 2.0;
-    [self setFreezeSource:0 on:up];
-    FBLog(@"NutNoi: nut FREEZE %@ -> %@", up ? @"+" : @"-", up ? @"ON" : @"OFF");
+    BOOL makeOn = ![self isFreezeReallyOn];
+    [self setFreezeSource:0 on:makeOn];
+    FBLog(@"NutNoi: nut FREEZE cham -> %@", makeOn ? @"ON" : @"OFF");
 
-    // NutNoi 0.2.29 (người dùng yêu cầu): bật xong 2,5 giây không tự tắt thì tự tắt.
     [_freezeAutoOffTimer invalidate];
     _freezeAutoOffTimer = nil;
-    if (up) {
+    if (makeOn) {
         _freezeAutoOffTimer = [NSTimer scheduledTimerWithTimeInterval:2.5
                                                               target:self
                                                             selector:@selector(nnFreezeAutoOff)
