@@ -28,6 +28,7 @@ struct RootView: View {
 
     var body: some View {
         NavigationView {
+            ScrollView {
             VStack(spacing: 18) {
                 Image(systemName: "circle.circle.fill")
                     .font(.system(size: 72))
@@ -156,6 +157,7 @@ struct RootView: View {
             }
             .padding(24)
             .navigationBarHidden(true)
+            }
         }
         .navigationViewStyle(.stack)
         .onAppear {
