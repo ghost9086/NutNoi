@@ -23,6 +23,8 @@ struct RootView: View {
     @State private var lockTele = BallSettings.bool("LockTeleBall", default: false)
     @State private var lockGhost = BallSettings.bool("LockGhostBall", default: false)
     @State private var lockFreeze = BallSettings.bool("LockFreezeBall", default: false)
+    // 0.2.45: hướng khung nút nổi - tự động / dọc / ngang.
+    @State private var orientMode = BallSettings.string("HudOrientationMode", default: "auto")
     // NutNoi 0.2.5: chỉnh to/nhỏ nút FREEZE nổi.
     @State private var freezeSize: Double = BallSettings.double("FreezeBallSize", default: 60)
 
@@ -73,6 +75,24 @@ struct RootView: View {
                     prefRow("Khóa FREEZE", isOn: $lockFreeze,
                             onText: "KHÓA", offText: "MỞ", key: "LockFreezeBall")
                     // NutNoi 0.2.5: chỉnh to/nhỏ nút FREEZE nổi (lưu lại, áp dụng ngay).
+                    // 0.2.45: chọn tay hướng màn hình khi vào game xoay ngang nút bị lệch.
+                    HStack {
+                        Text("Hướng màn hình")
+                        Spacer()
+                        Text(orientMode == "auto" ? "TỰ ĐỘNG"
+                             : (orientMode == "landscape" ? "NGANG" : "DỌC")).bold()
+                    }
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, 12)
+                    .background(Color(UIColor.tertiarySystemBackground))
+                    .cornerRadius(10)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        orientMode = (orientMode == "auto") ? "landscape"
+                            : ((orientMode == "landscape") ? "portrait" : "auto")
+                        BallSettings.set(orientMode, "HudOrientationMode")
+                        BallSettings.notifyReload()
+                    }
                     HStack {
                         Text("Cỡ nút FREEZE")
                         Slider(value: $freezeSize, in: 40...100, step: 2, onEditingChanged: { editing in

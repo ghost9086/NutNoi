@@ -792,7 +792,16 @@ static void FBChownSettingsToMobile(void)
     //   HUD là tiến trình nền, UIScreen.bounds không tự đổi theo hướng máy,
     //   nên tự hoán đổi rộng/cao khi máy đang nằm ngang.
     CGRect b = [UIScreen mainScreen].bounds;
-    BOOL landscape = UIDeviceOrientationIsLandscape([UIDevice currentDevice].orientation);
+
+    // 0.2.45: chọn tay trong app (TỰ ĐỘNG / DỌC / NGANG).
+    //   Vì sao cần: HUD chạy nền, hệ thống không báo hướng máy cho nó
+    //   (đo được: máy đang ngang mà UIDevice vẫn báo dọc, nút nằm ngoài màn hình).
+    NSString *mode = _prefs[@"HudOrientationMode"];
+    BOOL forceLandscape = [mode isEqualToString:@"landscape"];
+    BOOL forcePortrait = [mode isEqualToString:@"portrait"];
+
+    BOOL landscape = forceLandscape
+        || (!forcePortrait && UIDeviceOrientationIsLandscape([UIDevice currentDevice].orientation));
     if (landscape && b.size.height > b.size.width) {
         return CGRectMake(0, 0, b.size.height, b.size.width);
     }
@@ -2466,6 +2475,10 @@ forControlEvents:UIControlEventTouchUpInside];
     [self applyAuxSizes];    // NutNoi 0.2.5: cỡ nút FREEZE chỉnh từ app
     [self applyVisibilityPrefs]; // NutNoi 0.2.7: ẩn/hiện nút
     [self applyBallStyle];   // 样式可能被改了，先换图再排布局
+
+    // 0.2.45: hướng màn hình có thể vừa được đổi trong app -> xếp lại theo khung mới.
+    [self nnOrientationChanged:nil];
+
     [self applyLayout];
 
     // App 那边点了「复位位置」：BallX/BallY 写成 -1
