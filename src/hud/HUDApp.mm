@@ -654,21 +654,6 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
             return;
         }
 
-        // NutNoi 0.2.34: 2 ngón cùng lúc.
-        //   Đang giữ 1 nút bằng ngón A thì sự kiện của ngón B bị bỏ qua.
-        //   Hệ thống vẫn giao ngón B cho game; ngón A không bị rớt.
-        //   Nhận diện ngón B bằng HAI dấu hiệu: khác mã ngón, hoặc ở quá xa
-        //   điểm đang giữ (>80 điểm) — vì máy này mã ngón đôi khi giống nhau.
-        if (gFBActivePointer != 0) {
-            BOOL otherId = (pointerId != sFedPointerId);
-            BOOL farAway = (sLastFedPoint.x != 0.0 || sLastFedPoint.y != 0.0) &&
-                           (fabs(winPt.x - sLastFedPoint.x) + fabs(winPt.y - sLastFedPoint.y) > 80.0);
-            if (otherId || farAway) {
-                sProbeOtherFinger++;
-                return;
-            }
-        }
-
         // ---- 坐标：把所有能拿到的来源都试一遍（0.1.15）----
         //   ① AX 的 [rep location]
         //   ② 每条手指路径自己的 pathLocation（AXEventPathInfoRepresentation）
@@ -777,6 +762,21 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
             winPt.x >= 0.0 && winPt.x <= 1.0 && winPt.y >= 0.0 && winPt.y <= 1.0) {
             winPt = CGPointMake(winPt.x * screenRect.size.width,
                                 winPt.y * screenRect.size.height);
+        }
+
+        // NutNoi 0.2.34: 2 ngón cùng lúc.
+        //   Đang giữ 1 nút bằng ngón A thì sự kiện của ngón B bị bỏ qua.
+        //   Hệ thống vẫn giao ngón B cho game; ngón A không bị rớt.
+        //   Nhận diện ngón B bằng HAI dấu hiệu: khác mã ngón, hoặc ở quá xa
+        //   điểm đang giữ (>80 điểm) — vì máy này mã ngón đôi khi giống nhau.
+        if (gFBActivePointer != 0) {
+            BOOL otherId = (pointerId != sFedPointerId);
+            BOOL farAway = (sLastFedPoint.x != 0.0 || sLastFedPoint.y != 0.0) &&
+                           (fabs(winPt.x - sLastFedPoint.x) + fabs(winPt.y - sLastFedPoint.y) > 80.0);
+            if (otherId || farAway) {
+                sProbeOtherFinger++;
+                return;
+            }
         }
 
         BOOL onMenu = hasMenu && CGRectContainsPoint(menuTouch, winPt);
