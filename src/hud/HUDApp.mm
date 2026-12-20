@@ -100,6 +100,10 @@ struct nn_sockaddr_ctl {
 
 /// 当前被我们接管的触点 id（0 = 没有）
 static NSInteger gFBActivePointer = 0;
+// NutNoi 0.2.4: id (pathIdentity) của ngón đang được chuyển vào nút nổi.
+//   Ngón khác trong lúc đó đi thẳng xuống app/game, không bị nuốt, không làm rớt nút đang giữ.
+static NSInteger sFedPointerId = 0;
+static int sProbeOtherFinger = 0;
 
 /// 球视图（由 BallRootViewController 在 viewDidLoad 里注册进来）。
 /// 触摸回调要靠它算「这一下是不是按在球上」。
@@ -549,6 +553,16 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
         pointerId = 1;
     }
     pointerId = MIN(MAX(pointerId, 1), 98);   // TSEventFetcher 一共 100 个槽位
+
+    // NutNoi 0.2.4: 2 ngón cùng lúc.
+    //   Đang giữ nút nổi bằng ngón A thì sự kiện của ngón B bị bỏ qua ở đây.
+    //   Không nuốt (hệ thống vẫn giao ngón B cho game), không làm rớt ngón A.
+    //   Vẫn cập nhật sLastEventAt để chuỗi sự kiện không bị coi là "đứt quãng".
+    if (gFBActivePointer != 0 && pointerId != sFedPointerId) {
+        sProbeOtherFinger++;
+        sLastEventAt = [NSDate timeIntervalSinceReferenceDate];
+        return;
+    }
 
     // 两条路可能都活着 —— 同一根手指绝不能被喂两遍（那样手势会错乱）。
     // 规则：第一条「触摸」事件来自哪条路，哪条就是活跃路；另一条之后只计数。
@@ -1040,8 +1054,14 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
         //    现在：起手在球上 + 这一轮一条 Moved 都没收到（= 按住不动，可能就是长按）
         //    → 放宽到 0.6 秒（够 0.5 秒长按成立，又不至于把「抬起信号丢了」的点击卡太久）；
         //    其余情况照旧 0.18 秒 —— 单击立刻生效、双击不会被第一下吞掉。
-        NSTimeInterval watchdogDelay = (onBall && !sSawMoveSinceBegin) ? 0.6 : 0.18;
+        // NutNoi 0.2.4: nút nổi phụ (TELE/GHOST/FREEZE) cần giữ lâu tùy ý —
+        //   watchdog 0.18s sẽ cắt ngang cú giữ. Riêng các nút đó cho hẳn 30 giây,
+        //   và "kết thúc" phải trả về đúng view đang giữ (trước đây luôn trả về ball chính).
+        BOOL fedExtraView = (feedView != ball);
+        NSTimeInterval watchdogDelay = fedExtraView ? 30.0
+            : ((onBall && !sSawMoveSinceBegin) ? 0.6 : 0.18);
         NSUInteger gen = ++sFeedGeneration;
+        UIView *fedViewForWatchdog = feedView;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(watchdogDelay * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
             if (gen != sFeedGeneration) return;       // 期间又来事件了 → 交给最新那一代
@@ -1050,7 +1070,7 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
                           atGlobalCoordinate:sLastFedPoint
                               withTouchPhase:UITouchPhaseEnded
                                     inWindow:window
-                                      onView:ball];
+                                      onView:fedViewForWatchdog];
             FBLog(@"触摸：%.2f 秒没新事件，自己交还触点 %ld（抬起事件没送到）",
                   watchdogDelay, (long)gFBActivePointer);
             sLastEndReason = @"定时器";
@@ -1080,6 +1100,7 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
                       feedPt.x, feedPt.y);
             }
             gFBActivePointer = pointerId;
+            sFedPointerId = pointerId;   // NutNoi 0.2.4: nhớ ngón đang giữ nút
         }
         FBProbeWrite(NO);
     });

@@ -500,6 +500,8 @@ static const CGFloat kMenuMaxHeightGap = 76.0;   // 菜单最多占「屏高 −
     UIButton *_freezePopupBtn;
     UIView *_freezeBall;                // ⚠️ UIView, KHÔNG phải UIButton (xem ensureFreezeBall)
     UILabel *_freezeBallLabel;
+    UIView *_ghostBall;                 // NutNoi 0.2.4: nút GHOST nổi, kéo thả + nhớ vị trí
+    UILabel *_ghostBallLabel;
     NSTimer *_freezeLongTimer;
     CGPoint _freezeTouchStart;
 }
@@ -843,7 +845,8 @@ static void FBChownSettingsToMobile(void)
     _ball.layer.shadowRadius = 6.0;
     _ball.layer.shadowOffset = CGSizeMake(0.0, 2.0);
     [self.view addSubview:_ball];
-    [self ensureFreezeBall]; // NutNoi: nút FRZ kéo thả riêng, hiện cùng lúc với cầu chính
+    [self ensureFreezeBall]; // NutNoi: nút FREEZE kéo thả riêng
+    [self ensureGhostBall];  // NutNoi 0.2.4: nút GHOST kéo thả riêng
     [self applyBallStyle];
 
     if ([self.view isKindOfClass:[FBPassThroughView class]]) {
@@ -1084,6 +1087,7 @@ static void FBChownSettingsToMobile(void)
         for (UIView *v in _clusterView.subviews) [list addObject:v];
     }
     if (_freezeBall) [list addObject:_freezeBall];
+    if (_ghostBall) [list addObject:_ghostBall];
 
     ptv.interactiveSubviews = list;
     ptv.interactiveSubview = _ball; // dự phòng đường cũ
@@ -1169,7 +1173,8 @@ static void FBChownSettingsToMobile(void)
     BOOL on = [self isFreezeReallyOn];
     if (_freezeBall) {
         _freezeBall.backgroundColor = on ? onColor : offColor;
-        _freezeBallLabel.text = on ? @"FRZ\nON" : @"FRZ\nHOLD";
+        _freezeBallLabel.text = on ? @"FREEZE\nON" : @"FREEZE\nHOLD";
+        _freezeBallLabel.font = [UIFont boldSystemFontOfSize:10.0];
     }
     if (_freezePopupBtn) {
         _freezePopupBtn.backgroundColor = _freezePopupOn ? onColor : offColor;
@@ -1392,6 +1397,91 @@ forControlEvents:UIControlEventTouchUpInside];
     }
 }
 
+// NutNoi 0.2.4: nút GHOST nổi — chạm bật/tắt, kéo đi chỗ khác, nhớ vị trí.
+- (void)ensureGhostBall
+{
+    if (_ghostBall) return;
+    CGFloat side = 60.0;
+    CGPoint center;
+    NSNumber *gx = _prefs[@"GhostBallX"];
+    NSNumber *gy = _prefs[@"GhostBallY"];
+    if (gx && gy && [gx doubleValue] > 0 && [gy doubleValue] > 0) {
+        center = CGPointMake([gx doubleValue], [gy doubleValue]);
+    } else {
+        center = CGPointMake(CGRectGetMidX(_ball.frame) - 84.0, CGRectGetMidY(_ball.frame));
+    }
+    center = [self clampedCenter:center];
+
+    _ghostBall = [[UIView alloc] initWithFrame:CGRectMake(center.x - side / 2.0,
+                                                         center.y - side / 2.0, side, side)];
+    _ghostBall.userInteractionEnabled = YES;
+    _ghostBall.layer.cornerRadius = side / 2.0;
+    _ghostBall.layer.borderWidth = 3.0;
+    _ghostBall.layer.borderColor = [UIColor whiteColor].CGColor;
+    _ghostBall.layer.shadowColor = [UIColor blackColor].CGColor;
+    _ghostBall.layer.shadowOpacity = 0.35;
+    _ghostBall.layer.shadowRadius = 6.0;
+    _ghostBall.layer.shadowOffset = CGSizeMake(0.0, 2.0);
+
+    _ghostBallLabel = [[UILabel alloc] initWithFrame:_ghostBall.bounds];
+    _ghostBallLabel.textAlignment = NSTextAlignmentCenter;
+    _ghostBallLabel.textColor = [UIColor whiteColor];
+    _ghostBallLabel.font = [UIFont boldSystemFontOfSize:11.0];
+    _ghostBallLabel.numberOfLines = 2;
+    _ghostBallLabel.userInteractionEnabled = NO;
+    [_ghostBall addSubview:_ghostBallLabel];
+
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc]
+        initWithTarget:self action:@selector(nnGhostTapped:)];
+    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc]
+        initWithTarget:self action:@selector(nnGhostPan:)];
+    [tap requireGestureRecognizerToFail:pan];
+    [_ghostBall addGestureRecognizer:tap];
+    [_ghostBall addGestureRecognizer:pan];
+
+    [self.view addSubview:_ghostBall];
+    [self updateGhostLooks];
+    [self updatePassThroughRegion];
+    FBLog(@"NutNoi: nut GHOST rieng tai %@", NSStringFromCGRect(_ghostBall.frame));
+}
+
+- (void)updateGhostLooks
+{
+    _ghostBall.backgroundColor = _ghostOn
+        ? [UIColor colorWithRed:0.60 green:0.25 blue:0.85 alpha:0.97]
+        : [UIColor colorWithRed:0.30 green:0.38 blue:0.50 alpha:0.97];
+    _ghostBallLabel.text = _ghostOn ? @"GHOST\nON" : @"GHOST\nOFF";
+}
+
+- (void)nnGhostTapped:(UITapGestureRecognizer *)g
+{
+    [self noteUserActivity];
+    _ghostOn = !_ghostOn;
+    [self sendCommandToPC:_ghostOn ? @"GHOST_ON\n" : @"GHOST_OFF\n"];
+    [self updateGhostLooks];
+    FBLog(@"NutNoi: GHOST -> %@", _ghostOn ? @"ON" : @"OFF");
+}
+
+- (void)nnGhostPan:(UIPanGestureRecognizer *)g
+{
+    UIView *v = g.view;
+    if (!v) return;
+    CGPoint p = [g translationInView:v.superview];
+    if (g.state == UIGestureRecognizerStateChanged) {
+        v.center = [self clampedCenter:CGPointMake(v.center.x + p.x, v.center.y + p.y)];
+        [g setTranslation:CGPointZero inView:v.superview];
+    }
+    if (g.state == UIGestureRecognizerStateEnded ||
+        g.state == UIGestureRecognizerStateCancelled ||
+        g.state == UIGestureRecognizerStateFailed) {
+        _prefs[@"GhostBallX"] = @(v.center.x);
+        _prefs[@"GhostBallY"] = @(v.center.y);
+        [self savePrefs];
+        [self updatePassThroughRegion];
+        FBLog(@"NutNoi: GHOST doi cho -> (%.0f, %.0f)", v.center.x, v.center.y);
+    }
+}
+
 // NutNoi: send ONE line to the PC fake-lag program and wait for its OK reply.
 // Lines: "FREEZE_ON\n" / "FREEZE_OFF\n" / "TELE_ON\n" / ... to 192.168.1.6:5555
 // (1080 on that PC is 3proxy carrying the game traffic; 5555 is the control port).
@@ -1496,11 +1586,11 @@ forControlEvents:UIControlEventTouchUpInside];
         return;
     }
 
-    // NutNoi 0.2.2 (người dùng yêu cầu "xóa cái bật tắt, chỉnh trong ứng dụng"):
-    //   bỏ popup TELE / GHOST / FREEZE khỏi màn hình nổi.
-    //   Chạm cầu chính = mở app NutNoi để chỉnh các công tắc ở đó.
-    FBLog(@"NutNoi: cham cau chinh -> mo app NutNoi");
-    [self performTargetKey:@"app:com.ghost9086.nutnoi"];
+    // NutNoi 0.2.4 (người dùng yêu cầu): cầu chính = nút TELE, chạm để bật/tắt.
+    _teleOn = !_teleOn;
+    [self sendCommandToPC:_teleOn ? @"TELE_ON\n" : @"TELE_OFF\n"];
+    [self applyBallStyle];
+    FBLog(@"NutNoi: TELE -> %@", _teleOn ? @"ON" : @"OFF");
 }
 
 /// 手势（单击 / 双击 / 长按）触发动作时的统一入口。
@@ -2058,13 +2148,16 @@ forControlEvents:UIControlEventTouchUpInside];
     if (side <= 0.0) side = [self ballSize];
     _ball.layer.cornerRadius = side / 2.0;
     _ball.layer.borderWidth = 3.0;
-    _ball.backgroundColor = [UIColor colorWithRed:0.15 green:0.45 blue:0.85 alpha:0.97];
+    // 0.2.4: cầu chính = nút TELE (xanh lá khi bật, xám xanh khi tắt).
+    _ball.backgroundColor = _teleOn
+        ? [UIColor colorWithRed:0.13 green:0.68 blue:0.30 alpha:0.97]
+        : [UIColor colorWithRed:0.30 green:0.38 blue:0.50 alpha:0.97];
     _ball.layer.borderColor = [UIColor whiteColor].CGColor;
     if (_stateLabel) {
-        // 0.2.2: chạm cầu chính = mở app NutNoi (popup bật/tắt đã bỏ).
-        _stateLabel.text = @"APP";
+        _stateLabel.text = _teleOn ? @"TELE\nON" : @"TELE\nOFF";
         _stateLabel.textColor = [UIColor whiteColor];
-        _stateLabel.font = [UIFont boldSystemFontOfSize:13.0];
+        _stateLabel.font = [UIFont boldSystemFontOfSize:12.0];
+        _stateLabel.numberOfLines = 2;
     }
     if (!_nutLinkOK) {
         _ball.layer.borderColor = [UIColor orangeColor].CGColor;
