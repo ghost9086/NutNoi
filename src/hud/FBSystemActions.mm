@@ -1101,6 +1101,25 @@ int FBHIDEventTypeOf(void *hidEvent)
     return (int)fbGetEventType((IOHIDEventRef)hidEvent);
 }
 
+// NutNoi 0.2.24: nhận diện phím âm lượng thật (consumer page 0x0C, usage 0xE9/0xEA).
+//   Trường của IOHIDEvent kiểu bàn phím:
+//     kIOHIDEventFieldKeyboardUsagePage = 0x00030000
+//     kIOHIDEventFieldKeyboardUsage     = 0x00030001
+//     kIOHIDEventFieldKeyboardDown      = 0x00030002
+int FBHIDVolumeKeyOf(void *hidEvent, int *down)
+{
+    if (!gFBHIDReady || hidEvent == NULL || !fbGetIntegerValue || !fbGetEventType) return 0;
+    IOHIDEventRef ev = (IOHIDEventRef)hidEvent;
+    if (fbGetEventType(ev) != 3) return 0;   // 3 = kIOHIDEventTypeKeyboard
+    int page  = fbGetIntegerValue(ev, 0x00030000);
+    int usage = fbGetIntegerValue(ev, 0x00030001);
+    int d     = fbGetIntegerValue(ev, 0x00030002);
+    if (page != 0x0C) return 0;
+    if (usage != 0xE9 && usage != 0xEA) return 0;
+    if (down) *down = d;
+    return usage;
+}
+
 /// 读一个数字字段。⚠️ 函数里**绝不加载**（HID 回调线程上不能 dlopen，见 FBHIDNoteRealEvent）。
 static int FBHIDIntField(void *hidEvent, uint32_t field)
 {

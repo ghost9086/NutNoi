@@ -158,6 +158,10 @@ void FBPrepareHID(void);
 /// 给 HUD 的「触摸自检」用：能把「压根没收到触摸事件」和「收到了但没认出来」分开。
 int FBHIDEventTypeOf(void *hidEvent);
 
+/// NutNoi 0.2.24: nếu đây là phím âm lượng thật (tăng/giảm) thì trả về mã phím
+/// (0xE9 = tăng, 0xEA = giảm), ngược lại 0. `down` nhận trạng thái bấm/nhả (1/0).
+int FBHIDVolumeKeyOf(void *hidEvent, int *down);
+
 // ---- 触摸自检：直接读底层数字字段（0.1.11）----
 // ⚠️ 为什么不看 AXEventRepresentation 的 isTouchDown：真机自检（0.1.10 之前）
 //    3 万条事件里它一次都没为真，「等按下」就等于永远等不到。

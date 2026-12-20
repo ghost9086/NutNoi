@@ -902,6 +902,7 @@ static void FBChownSettingsToMobile(void)
     _ball.layer.shadowRadius = 6.0;
     _ball.layer.shadowOffset = CGSizeMake(0.0, 2.0);
     [self.view addSubview:_ball];
+    sNNController = self;   // NutNoi 0.2.24: cho phím âm lượng thật gọi vào
     [self ensureFreezeBall]; // NutNoi: nút FREEZE kéo thả riêng
     [self ensureGhostBall];  // NutNoi 0.2.4: nút GHOST kéo thả riêng
     [self applyVisibilityPrefs]; // NutNoi 0.2.14: áp ẩn/hiện + khóa ngay từ đầu
