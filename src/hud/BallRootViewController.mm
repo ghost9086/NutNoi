@@ -1562,6 +1562,15 @@ forControlEvents:UIControlEventTouchUpInside];
 - (void)nnGhostTapped:(UITapGestureRecognizer *)g
 {
     // NutNoi 0.2.19: khóa vị trí KHÔNG chặn bấm.
+    // NutNoi 0.2.27: chống bấm đôi. Nhật ký cho thấy một cú chạm sinh 2 lần
+    //   GHOST -> ON rồi -> OFF ngay lập tức (nút tự bật tắt lại = "ghost bị lỗi").
+    NSTimeInterval nowG = [NSDate timeIntervalSinceReferenceDate];
+    static NSTimeInterval sLastGhostTapAt = 0;
+    if (nowG - sLastGhostTapAt < 0.25) {
+        FBLog(@"NutNoi: GHOST bam doi trong 0.25s, bo qua");
+        return;
+    }
+    sLastGhostTapAt = nowG;
     [self noteUserActivity];
     _ghostOn = !_ghostOn;
     [self sendCommandToPC:_ghostOn ? @"GHOST_ON\n" : @"GHOST_OFF\n"];
