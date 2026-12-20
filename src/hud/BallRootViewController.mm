@@ -808,10 +808,27 @@ static void FBChownSettingsToMobile(void)
 //   Giờ nhân vị trí theo tỉ lệ màn hình cũ -> mới (rồi kẹp cho chắc).
 - (void)nnOrientationChanged:(NSNotification *)note
 {
+    // ⚠️ 0.2.37: bỏ qua các báo "đổi hướng" không phải xoay thật
+    //   (úp mặt, ngửa mặt, không xác định) — trước đây mỗi lần như vậy
+    //   là nhân tỉ lệ vị trí 3 nút rồi lưu, nút "giật đi đâu".
+    UIDeviceOrientation o = [UIDevice currentDevice].orientation;
+    if (o == UIDeviceOrientationUnknown ||
+        o == UIDeviceOrientationFaceUp ||
+        o == UIDeviceOrientationFaceDown) {
+        return;
+    }
+
     CGRect sb = [self screenBounds];
     UIWindow *w = self.view.window;
     CGSize oldSize = w ? w.bounds.size : self.view.bounds.size;
     if (oldSize.width <= 1.0 || oldSize.height <= 1.0) oldSize = sb.size;
+
+    // Chỉ làm khi kích thước thật sự đổi (ngang <-> dọc), tránh rung nhỏ làm lệch.
+    if (fabs(oldSize.width - sb.size.width) < 50.0 &&
+        fabs(oldSize.height - sb.size.height) < 50.0) {
+        return;
+    }
+
     if (w) w.frame = sb;
     self.view.frame = sb;
 
