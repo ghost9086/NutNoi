@@ -1427,7 +1427,7 @@ forControlEvents:UIControlEventTouchUpInside];
 // NutNoi 0.2.9: GIỮ nút FREEZE (0.12s) = bật; NHẢ = tắt.
 - (void)nnFreezeHold:(UILongPressGestureRecognizer *)g
 {
-    if (_freezeLocked) return;   // 0.2.16: đang khóa đứng yên
+    // 0.2.20: khóa VỊ TRÍ không chặn giữ nút (chỉ chặn kéo đi).
     [self noteUserActivity];
     if (g.state == UIGestureRecognizerStateBegan) {
         // 0.2.19: luôn kiểu GIỮ TAY: giữ = bật, nhả = tắt.
