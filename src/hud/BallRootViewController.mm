@@ -234,6 +234,10 @@ extern "C" UIView *NNHitTestButtons(CGPoint p)
     if (!root) return nil;
     for (UIView *v in root.interactiveSubviews) {
         if (!v || v.hidden || v.alpha <= 0.01) continue;
+        // NutNoi 0.2.15: nút đã KHÓA thì không giao chạm cho nó nữa
+        //   (cờ userInteractionEnabled chỉ chặn hit-test của hệ thống,
+        //    không chặn được cú chạm do HUD tự gửi thẳng vào view).
+        if (!v.userInteractionEnabled) continue;
         CGRect r = [root convertRect:v.bounds fromView:v];
         r = CGRectInset(r, -10.0, -10.0);   // chừa dung sai cho đầu ngón tay
         if (CGRectContainsPoint(r, p)) return v;
@@ -1541,6 +1545,7 @@ forControlEvents:UIControlEventTouchUpInside];
 
 - (void)nnGhostTapped:(UITapGestureRecognizer *)g
 {
+    if (_ghostLocked) { FBLog(@"NutNoi: GHOST dang KHOA, bo qua cham"); return; }  // 0.2.15
     [self noteUserActivity];
     _ghostOn = !_ghostOn;
     [self sendCommandToPC:_ghostOn ? @"GHOST_ON\n" : @"GHOST_OFF\n"];
@@ -1551,7 +1556,7 @@ forControlEvents:UIControlEventTouchUpInside];
 - (void)nnGhostPan:(UIPanGestureRecognizer *)g
 {
     UIView *v = g.view;
-    if (!v) return;
+    if (!v || _ghostLocked) return;   // 0.2.15: đang khóa thì không kéo
     CGPoint p = [g translationInView:v.superview];
     if (g.state == UIGestureRecognizerStateChanged) {
         // 0.2.6: cứ Changed là dời theo đúng độ dời ngón tay (pan đã tự lọc ngưỡng).
@@ -1617,6 +1622,7 @@ forControlEvents:UIControlEventTouchUpInside];
 
 - (void)onSingleTap:(UITapGestureRecognizer *)g
 {
+    if (_teleLocked) { FBLog(@"NutNoi: TELE dang KHOA, bo qua cham"); return; }
     // 0.1.32：双击没绑动作时不再等双击判定失败（见 rebuildTapRecognizers），
     // 代价是一次双击会走两遍单击 —— 这里去抖，220ms 内的第二下直接忽略。
     // （双击**绑了**动作时不会走到这里：单击本来就要等双击失败。）
@@ -2056,6 +2062,7 @@ forControlEvents:UIControlEventTouchUpInside];
 - (void)onPan:(UIPanGestureRecognizer *)g
 {
     if (!_ball) return;
+    if (_teleLocked) return;   // 0.2.15: đang khóa thì không kéo cầu chính
 
     // ⚠️ 0.1.22：菜单开着的时候**先关菜单**，不拖球。
     //    （否则想点菜单项、结果把球拖走了 —— 菜单浮层最忌讳这个。）
