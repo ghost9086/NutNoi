@@ -1515,7 +1515,7 @@ forControlEvents:UIControlEventTouchUpInside];
 - (void)startFreezeAutoOff
 {
     [_freezeAutoOffTimer invalidate];
-    _freezeAutoOffTimer = [NSTimer scheduledTimerWithTimeInterval:2.5
+    _freezeAutoOffTimer = [NSTimer scheduledTimerWithTimeInterval:1.9
                                                           target:self
                                                         selector:@selector(nnFreezeAutoOff)
                                                         userInfo:nil repeats:NO];
@@ -1532,7 +1532,7 @@ forControlEvents:UIControlEventTouchUpInside];
     _freezeAutoOffTimer = nil;
     if (!_freezeHoldActive) return;   // người dùng đã tự tắt trước đó
     [self setFreezeSource:0 on:NO];
-    FBLog(@"NutNoi: tu dong tat Freeze sau 2,5s");
+    FBLog(@"NutNoi: tu dong tat Freeze sau 1,9s");
 }
 
 - (void)nnFreezePan:(UIPanGestureRecognizer *)g
