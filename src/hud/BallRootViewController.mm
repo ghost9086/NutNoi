@@ -530,6 +530,7 @@ static const CGFloat kMenuMaxHeightGap = 76.0;   // 菜单最多占「屏高 −
     BOOL _freezeLongFired;               // giữ lâu 0.7s đã kích hoạt trong lần chạm này
     BOOL _freezePanActive;
     BOOL _freezeSentState;               // trạng thái tổng đã gửi sang PC lần cuối
+    NSTimer *_freezeAutoOffTimer;        // NutNoi 0.2.29: tự tắt Freeze sau 2,5 giây
     BOOL _clusterOpen;
     UIView *_clusterView;
     UIButton *_teleBtn;
@@ -1256,7 +1257,7 @@ static void FBChownSettingsToMobile(void)
     _freezeBall.backgroundColor = on
         ? [UIColor colorWithRed:0.95 green:0.55 blue:0.10 alpha:0.97]
         : [UIColor colorWithRed:0.30 green:0.38 blue:0.50 alpha:0.97];
-    _freezeBallLabel.text = on ? @"LAG\nON" : @"LAG\n+/−";
+    _freezeBallLabel.text = on ? @"FREEZE\nON" : @"FREEZE\n+/−";
     _freezeBallLabel.font = [UIFont boldSystemFontOfSize:10.0];
     _freezeBall.layer.borderColor = (_freezeLocked ? [UIColor yellowColor]
                                                   : [UIColor whiteColor]).CGColor;
@@ -1439,7 +1440,25 @@ forControlEvents:UIControlEventTouchUpInside];
     CGPoint p = [g locationInView:_freezeBall];
     BOOL up = p.y < _freezeBall.bounds.size.height / 2.0;
     [self setFreezeSource:0 on:up];
-    FBLog(@"NutNoi: nut LAG %@ -> %@", up ? @"+" : @"-", up ? @"ON" : @"OFF");
+    FBLog(@"NutNoi: nut FREEZE %@ -> %@", up ? @"+" : @"-", up ? @"ON" : @"OFF");
+
+    // NutNoi 0.2.29 (người dùng yêu cầu): bật xong 2,5 giây không tự tắt thì tự tắt.
+    [_freezeAutoOffTimer invalidate];
+    _freezeAutoOffTimer = nil;
+    if (up) {
+        _freezeAutoOffTimer = [NSTimer scheduledTimerWithTimeInterval:2.5
+                                                              target:self
+                                                            selector:@selector(nnFreezeAutoOff)
+                                                            userInfo:nil repeats:NO];
+    }
+}
+
+- (void)nnFreezeAutoOff
+{
+    _freezeAutoOffTimer = nil;
+    if (!_freezeHoldActive) return;   // người dùng đã tự tắt trước đó
+    [self setFreezeSource:0 on:NO];
+    FBLog(@"NutNoi: tu dong tat Freeze sau 2,5s");
 }
 
 - (void)nnFreezePan:(UIPanGestureRecognizer *)g

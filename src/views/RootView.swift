@@ -62,18 +62,18 @@ struct RootView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Hiện nút trên màn hình").font(.headline)
                     showRow("TELE", isOn: $showTele, key: "ShowTeleBall")
-                    showRow("LAG", isOn: $showFreeze, key: "ShowFreezeBall")
+                    showRow("FREEZE", isOn: $showFreeze, key: "ShowFreezeBall")
                     showRow("GHOST", isOn: $showGhost, key: "ShowGhostBall")
                     // 0.2.19: khóa VỊ TRÍ — nút vẫn bấm được, chỉ không kéo đi được.
                     prefRow("Khóa TELE", isOn: $lockTele,
                             onText: "KHÓA", offText: "MỞ", key: "LockTeleBall")
                     prefRow("Khóa GHOST", isOn: $lockGhost,
                             onText: "KHÓA", offText: "MỞ", key: "LockGhostBall")
-                    prefRow("Khóa LAG", isOn: $lockFreeze,
+                    prefRow("Khóa FREEZE", isOn: $lockFreeze,
                             onText: "KHÓA", offText: "MỞ", key: "LockFreezeBall")
                     // NutNoi 0.2.5: chỉnh to/nhỏ nút FREEZE nổi (lưu lại, áp dụng ngay).
                     HStack {
-                        Text("Cỡ nút LAG")
+                        Text("Cỡ nút FREEZE")
                         Slider(value: $freezeSize, in: 40...100, step: 2, onEditingChanged: { editing in
                             if !editing {
                                 BallSettings.set(freezeSize, "FreezeBallSize")
@@ -92,7 +92,7 @@ struct RootView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Cách dùng").font(.headline)
                     Text("1. Bật công tắc trên. Nút tròn sẽ hiện trên mọi app.")
-                    Text("2. 3 nút TELE / LAG / GHOST: chạm để bật/tắt; nút LAG chạm nửa trên = bật lag, nửa dưới = tắt. Kéo nút đi chỗ khác được.")
+                    Text("2. 3 nút TELE / FREEZE / GHOST: chạm để bật/tắt; nút FREEZE chạm nửa trên = bật, nửa dưới = tắt. Freeze tự tắt sau 2,5 giây. Kéo nút đi chỗ khác được.")
                     Text("3. Công tắc phía trên chỉ để ẩn/hiện từng nút.")
                 }
                 .font(.subheadline)
