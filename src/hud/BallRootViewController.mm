@@ -530,6 +530,7 @@ static const CGFloat kMenuMaxHeightGap = 76.0;   // 菜单最多占「屏高 −
     UILabel *_freezeBallLabel;
     UIView *_ghostBall;                 // NutNoi 0.2.4: nút GHOST nổi, kéo thả + nhớ vị trí
     UILabel *_ghostBallLabel;
+    UIDeviceOrientation _lastOrientation; // NutNoi 0.2.43: hướng máy lần kiểm tra trước
     BOOL _teleLocked;                   // NutNoi 0.2.14: khóa đứng yên (chạm/kéo không ăn)
     BOOL _ghostLocked;
     BOOL _freezeLocked;                 // NutNoi 0.2.16: khóa đứng yên cho FREEZE
@@ -2322,6 +2323,19 @@ forControlEvents:UIControlEventTouchUpInside];
 /// 1 秒一次：够「长时间没动」就降下去。
 - (void)idleTick
 {
+    // NutNoi 0.2.43: tự kiểm tra hướng máy mỗi giây.
+    //   Vì sao: HUD chạy nền nên iOS có khi không gửi thông báo "đã xoay",
+    //   nút đứng im khi vào game ngang. Hỏi trực tiếp thì chắc chắn hơn.
+    UIDeviceOrientation o = [UIDevice currentDevice].orientation;
+    if (o != _lastOrientation) {
+        _lastOrientation = o;
+        if (o == UIDeviceOrientationPortrait ||
+            o == UIDeviceOrientationLandscapeLeft ||
+            o == UIDeviceOrientationLandscapeRight) {
+            [self nnOrientationChanged:nil];
+        }
+    }
+
     BOOL enabled = NO;   // NutNoi: không tự mờ nút
     if (!enabled) {
         if (_idleShrunk) [self setIdleShrunk:NO];
