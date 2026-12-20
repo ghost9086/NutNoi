@@ -1232,23 +1232,15 @@ static void FBChownSettingsToMobile(void)
     [self syncFreezeToPC];
 }
 
+// NutNoi 0.2.21: nút thứ 3 giờ là ÂM LƯỢNG (nửa trên tăng, nửa dưới giảm).
 - (void)updateFreezeLooks
 {
-    UIColor *onColor = [UIColor colorWithRed:0.95 green:0.55 blue:0.10 alpha:0.97];
-    UIColor *offColor = [UIColor colorWithRed:0.30 green:0.38 blue:0.50 alpha:0.97];
-    BOOL on = [self isFreezeReallyOn];
-    if (_freezeBall) {
-        _freezeBall.backgroundColor = on ? onColor : offColor;
-        _freezeBallLabel.text = on ? @"FREEZE\nON" : @"FREEZE\nHOLD";
-        _freezeBallLabel.font = [UIFont boldSystemFontOfSize:10.0];
-        _freezeBall.layer.borderColor = (_freezeLocked ? [UIColor yellowColor]
-                                                      : [UIColor whiteColor]).CGColor;
-    }
-    if (_freezePopupBtn) {
-        _freezePopupBtn.backgroundColor = _freezePopupOn ? onColor : offColor;
-        [_freezePopupBtn setTitle:_freezePopupOn ? @"FREEZE\nON" : @"FREEZE\nOFF"
-                         forState:UIControlStateNormal];
-    }
+    if (!_freezeBall) return;
+    _freezeBall.backgroundColor = [UIColor colorWithRed:0.20 green:0.50 blue:0.90 alpha:0.97];
+    _freezeBallLabel.text = @"VOL\n+ / −";
+    _freezeBallLabel.font = [UIFont boldSystemFontOfSize:10.0];
+    _freezeBall.layer.borderColor = (_freezeLocked ? [UIColor yellowColor]
+                                                  : [UIColor whiteColor]).CGColor;
 }
 
 - (UIButton *)nnRoundButtonWithTitle:(NSString *)title tag:(NSInteger)tag
@@ -1424,23 +1416,16 @@ forControlEvents:UIControlEventTouchUpInside];
     return (a.view == _freezeBall && b.view == _freezeBall);
 }
 
-// NutNoi 0.2.9: GIỮ nút FREEZE (0.12s) = bật; NHẢ = tắt.
+// NutNoi 0.2.21 (người dùng yêu cầu): nút FREEZE -> nút ÂM LƯỢNG.
+//   Chạm nửa TRÊN = tăng, nửa DƯỚI = giảm. Không còn giữ/thả.
 - (void)nnFreezeHold:(UILongPressGestureRecognizer *)g
 {
-    // 0.2.20: khóa VỊ TRÍ không chặn giữ nút (chỉ chặn kéo đi).
     [self noteUserActivity];
-    if (g.state == UIGestureRecognizerStateBegan) {
-        // 0.2.19: luôn kiểu GIỮ TAY: giữ = bật, nhả = tắt.
-        [self setFreezeSource:0 on:YES];
-        FBLog(@"NutNoi: FRZ giu -> ON");
-    } else if (g.state == UIGestureRecognizerStateEnded ||
-               g.state == UIGestureRecognizerStateCancelled ||
-               g.state == UIGestureRecognizerStateFailed) {
-        if (_freezeHoldActive) {
-            [self setFreezeSource:0 on:NO];
-            FBLog(@"NutNoi: FRZ nha -> OFF");
-        }
-    }
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    CGPoint p = [g locationInView:_freezeBall];
+    BOOL up = p.y < _freezeBall.bounds.size.height / 2.0;
+    BOOL ok = FBSetVolume(up);
+    FBLog(@"NutNoi: AM LUONG %@ -> %@", up ? @"tang" : @"giam", ok ? @"OK" : @"LOI");
 }
 
 - (void)nnFreezePan:(UIPanGestureRecognizer *)g
@@ -1458,11 +1443,7 @@ forControlEvents:UIControlEventTouchUpInside];
         // ⚠️ 0.2.6: KHÔNG so từng bước với ngưỡng 8 nữa.
         //   Pan chỉ bắt đầu khi đã đi đủ xa, nên tới đây là chắc chắn đang kéo.
         //   (Bản cũ: kéo chậm, mỗi bước < 8 điểm → không bao giờ nhích = "không di chuyển được".)
-        if (!_freezeDragMoved) {
-            _freezeDragMoved = YES;
-            // Đang kéo đi = không giữ Freeze nữa
-            if (_freezeHoldActive) [self setFreezeSource:0 on:NO];
-        }
+        _freezeDragMoved = YES;
         v.center = [self clampedCenter:CGPointMake(v.center.x + p.x, v.center.y + p.y)];
         [g setTranslation:CGPointZero inView:v.superview];
     }
@@ -1643,7 +1624,7 @@ forControlEvents:UIControlEventTouchUpInside];
 
 - (void)onSingleTap:(UITapGestureRecognizer *)g
 {
-    if (_teleLocked) { FBLog(@"NutNoi: TELE dang KHOA, bo qua cham"); return; }
+    // 0.2.21: khóa vị trí chỉ cấm kéo, KHÔNG cấm bấm (người dùng báo "TELE bật không được").
     // 0.1.32：双击没绑动作时不再等双击判定失败（见 rebuildTapRecognizers），
     // 代价是一次双击会走两遍单击 —— 这里去抖，220ms 内的第二下直接忽略。
     // （双击**绑了**动作时不会走到这里：单击本来就要等双击失败。）

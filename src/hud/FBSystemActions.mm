@@ -1719,6 +1719,7 @@ BOOL FBOpenMailInbox(CGRect ballRectOnScreen)
 #define FBHIDConsumerPage   0x0Cu
 #define FBHIDUsageLock      0x30u   // 电源 / 锁屏
 #define FBHIDUsageVolumeUp  0xE9u   // 音量加
+#define FBHIDUsageVolumeDown 0xEAu  // 音量减 (NutNoi 0.2.21)
 
 /// 这次注入之后多久内不再注入（防手抖连点 / 两个手势撞一起）
 static NSTimeInterval gFBShotCooldownUntil = 0;
@@ -1806,6 +1807,37 @@ static IOHIDEventRef FBMakeKeyEvent(uint32_t usage, BOOL down)
     if (!fbCreateKeyboardEvent) return NULL;
     return fbCreateKeyboardEvent(kCFAllocatorDefault, mach_absolute_time(),
                                  FBHIDConsumerPage, usage, down ? (Boolean)1 : (Boolean)0, 0);
+}
+
+// NutNoi 0.2.21: tăng/giảm âm lượng bằng cách bấm hộ phím âm lượng thật.
+BOOL FBSetVolume(BOOL up)
+{
+    FBPrepareHID();
+    if (!gFBHIDReady || !fbCreateKeyboardEvent || !fbHIDClient) {
+        FBLog(@"am luong: HID chua san sang");
+        return NO;
+    }
+    if (gFBRealSenderID == 0) {
+        FBLog(@"am luong: chua hoc duoc sender ID (cham man hinh mot lan da)");
+        return NO;
+    }
+    uint32_t usage = up ? FBHIDUsageVolumeUp : FBHIDUsageVolumeDown;
+    IOHIDEventRef down = FBMakeKeyEvent(usage, YES);
+    IOHIDEventRef upEv = FBMakeKeyEvent(usage, NO);
+    if (!down || !upEv) {
+        if (down) CFRelease(down);
+        if (upEv) CFRelease(upEv);
+        return NO;
+    }
+    fbSetSenderID(down, gFBRealSenderID);
+    fbSetSenderID(upEv, gFBRealSenderID);
+    fbDispatchHIDEvent(fbHIDClient, down);
+    usleep(40 * 1000);
+    fbDispatchHIDEvent(fbHIDClient, upEv);
+    CFRelease(down);
+    CFRelease(upEv);
+    FBLog(@"am luong: da gui %@", up ? @"tang" : @"giam");
+    return YES;
 }
 
 /// 补发两条「松开」（兜底，保证电源 / 音量没被一直按着）

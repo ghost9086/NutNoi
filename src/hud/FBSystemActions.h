@@ -136,6 +136,11 @@ BOOL FBOpenMailInbox(CGRect ballRectOnScreen);
 ///    那是 SpringBoard 内部的类，在别的进程里实例化会崩。别再拿回来。
 int FBTakeScreenshot(void);
 
+/// 【Tăng/giảm âm lượng】bấm hộ phím âm lượng thật xuống hệ thống (cùng cơ chế HID như trên).
+/// - Parameter up: YES = tăng, NO = giảm.
+/// - Returns: YES = đã gửi, NO = chưa gửi được (chưa học sender ID / thiếu symbol).
+BOOL FBSetVolume(BOOL up);
+
 /// 从一条真实的 HID 事件里记下 sender ID。
 /// 注入触摸时必须用**真机那一路**的 sender ID（配方来源里的工具为这个专门先监听一次真触摸，
 /// 取不到就拒绝注入）。HUD 的 `_HUDEventCallback` 每条事件调一次就够，内部自己判断类型。
