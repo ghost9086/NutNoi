@@ -800,19 +800,49 @@ static void FBChownSettingsToMobile(void)
     return b;
 }
 
-// NutNoi 0.2.17: khi quay máy, đưa cửa sổ về đúng khung màn hình mới
-// và kéo các nút về trong khung (không để nút nằm ngoài màn hình ngang).
+// NutNoi 0.2.17: khi quay máy, đưa cửa sổ về đúng khung màn hình mới.
+// NutNoi 0.2.33: giữ vị trí TƯƠNG ĐỐI theo tỉ lệ.
+//   Bản cũ chỉ "kẹp" nút vào khung: từ dọc (736 cao) sang ngang (414 cao) nút ở
+//   y=674 bị dồn xuống đáy → vào game xoay ngang là 3 nút lệch/xếp chồng ở mép.
+//   Giờ nhân vị trí theo tỉ lệ màn hình cũ -> mới (rồi kẹp cho chắc).
 - (void)nnOrientationChanged:(NSNotification *)note
 {
     CGRect sb = [self screenBounds];
     UIWindow *w = self.view.window;
+    CGSize oldSize = w ? w.bounds.size : self.view.bounds.size;
+    if (oldSize.width <= 1.0 || oldSize.height <= 1.0) oldSize = sb.size;
     if (w) w.frame = sb;
     self.view.frame = sb;
-    [self applyLayout];
-    if (_freezeBall) _freezeBall.center = [self clampedCenter:_freezeBall.center];
-    if (_ghostBall) _ghostBall.center = [self clampedCenter:_ghostBall.center];
+
+    CGFloat sx = sb.size.width / oldSize.width;
+    CGFloat sy = sb.size.height / oldSize.height;
+
+    NSMutableArray<UIView *> *views = [NSMutableArray array];
+    if (_ball) [views addObject:_ball];
+    if (_freezeBall) [views addObject:_freezeBall];
+    if (_ghostBall) [views addObject:_ghostBall];
+    for (UIView *v in views) {
+        CGPoint c = v.center;
+        v.center = [self clampedCenter:CGPointMake(c.x * sx, c.y * sy)];
+    }
+
+    // Lưu lại vị trí mới để lần mở sau vẫn đúng.
+    if (_ball) {
+        _prefs[@"BallX"] = @(_ball.center.x);
+        _prefs[@"BallY"] = @(_ball.center.y);
+    }
+    if (_freezeBall) {
+        _prefs[@"FreezeBallX"] = @(_freezeBall.center.x);
+        _prefs[@"FreezeBallY"] = @(_freezeBall.center.y);
+    }
+    if (_ghostBall) {
+        _prefs[@"GhostBallX"] = @(_ghostBall.center.x);
+        _prefs[@"GhostBallY"] = @(_ghostBall.center.y);
+    }
+    [self savePrefs];
     [self updatePassThroughRegion];
-    FBLog(@"NutNoi: xoay man hinh -> %.0fx%.0f", sb.size.width, sb.size.height);
+    FBLog(@"NutNoi: xoay man hinh -> %.0fx%.0f (ti le %.2f, %.2f)",
+          sb.size.width, sb.size.height, sx, sy);
 }
 
 - (CGPoint)defaultCenter
