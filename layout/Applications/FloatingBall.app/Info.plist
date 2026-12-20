@@ -24,6 +24,13 @@
 	<string>vi</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>NutNoi dung anh de lam bieu tuong nut noi.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>NutNoi gui lenh dieu khien toi chuong trinh fake lag tren may tinh trong cung mang Wi-Fi.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSPrincipalClass</key>
 	<string>HUDMainApplication</string>
 	<key>MinimumOSVersion</key>

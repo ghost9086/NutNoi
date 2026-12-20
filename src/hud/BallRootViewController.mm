@@ -1315,19 +1315,15 @@ forControlEvents:UIControlEventTouchUpInside];
     _freezeBallLabel.userInteractionEnabled = NO;
     [_freezeBall addSubview:_freezeBallLabel];
 
-    // NutNoi 0.2.2: đơn giản hóa theo yêu cầu người dùng.
-    //   · UILongPress giữ vai trò "giữ để bật Freeze" (không còn đổi chế độ).
-    //   · Pan = kéo nút đi chỗ khác.
-    //   · Tap = không làm gì (tránh bật/tắt nhầm khi chỉ chạm).
+    // NutNoi 0.2.2: CHỈ một cử chỉ pan lo hết (giữ / kéo / nhả).
+    //   Vì sao không tách long-press riêng: long-press buộc phải chờ pan thất bại
+    //   mới chạy → giữ xong nhả tay mới kích hoạt, quá muộn.
+    //   Pan một mình: Began = chạm xuống, Changed = kéo đi, Ended = nhả.
     UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc]
         initWithTarget:self action:@selector(nnFreezePan:)];
-    UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc]
-        initWithTarget:self action:@selector(nnFreezeHold:)];
-    lp.minimumPressDuration = 0.15;   // giữ ngắn là bật, nhả là tắt
-    lp.allowableMovement = 20.0;
-    [lp requireGestureRecognizerToFail:pan]; // đang kéo thì không tính là giữ
+    pan.minimumNumberOfTouches = 1;
+    pan.maximumNumberOfTouches = 1;
     [_freezeBall addGestureRecognizer:pan];
-    [_freezeBall addGestureRecognizer:lp];
 
     [self.view addSubview:_freezeBall];
     [self updateFreezeLooks];
@@ -1335,19 +1331,14 @@ forControlEvents:UIControlEventTouchUpInside];
     FBLog(@"NutNoi: nut FRZ rieng tai %@", NSStringFromCGRect(_freezeBall.frame));
 }
 
-// NutNoi 0.2.2: GIỮ nút FRZ = bật Freeze, NHẢ = tắt. Chỉ có một kiểu duy nhất.
-- (void)nnFreezeHold:(UILongPressGestureRecognizer *)g
+// NutNoi 0.2.2: chạm xuống giữ 0.12s = bật Freeze; nhả tay = tắt Freeze.
+- (void)nnFreezeHoldTimerFired
 {
-    [self noteUserActivity];
-    if (g.state == UIGestureRecognizerStateBegan) {
-        [self setFreezeSource:0 on:YES];
-        FBLog(@"NutNoi: FRZ giu -> ON");
-    } else if (g.state == UIGestureRecognizerStateEnded ||
-               g.state == UIGestureRecognizerStateCancelled ||
-               g.state == UIGestureRecognizerStateFailed) {
-        [self setFreezeSource:0 on:NO];
-        FBLog(@"NutNoi: FRZ nha -> OFF");
-    }
+    _freezeLongTimer = nil;
+    if (_freezeDragMoved) return;     // đang kéo nút đi thì không bật
+    if (_freezeHoldActive) return;
+    [self setFreezeSource:0 on:YES];
+    FBLog(@"NutNoi: FRZ giu -> ON");
 }
 
 - (void)nnFreezePan:(UIPanGestureRecognizer *)g
@@ -1355,31 +1346,48 @@ forControlEvents:UIControlEventTouchUpInside];
     UIView *v = g.view;
     if (!v) return;
     CGPoint p = [g translationInView:v.superview];
-    CGPoint c = CGPointMake(v.center.x + p.x, v.center.y + p.y);
 
     if (g.state == UIGestureRecognizerStateBegan) {
-        _freezePanActive = YES;
+        [self noteUserActivity];
         _freezeDragMoved = NO;
+        // Giữ yên 0.12s rồi mới bật (tránh lỡ tay chạm lướt qua là lag)
+        [_freezeLongTimer invalidate];
+        _freezeLongTimer = [NSTimer scheduledTimerWithTimeInterval:0.12
+                                                            target:self
+                                                          selector:@selector(nnFreezeHoldTimerFired)
+                                                          userInfo:nil repeats:NO];
     }
 
     if (g.state == UIGestureRecognizerStateChanged) {
         if (fabs(p.x) + fabs(p.y) > 8.0) {
-            _freezeDragMoved = YES;
-            // Đang kéo đi = không giữ Freeze nữa
-            if (_freezeHoldActive) [self setFreezeSource:0 on:NO];
+            if (!_freezeDragMoved) {
+                _freezeDragMoved = YES;
+                [_freezeLongTimer invalidate];
+                _freezeLongTimer = nil;
+                // Đang kéo đi = không giữ Freeze nữa
+                if (_freezeHoldActive) [self setFreezeSource:0 on:NO];
+            }
+            v.center = [self clampedCenter:CGPointMake(v.center.x + p.x, v.center.y + p.y)];
+            [g setTranslation:CGPointZero inView:v.superview];
         }
-        v.center = [self clampedCenter:c];
-        [g setTranslation:CGPointZero inView:v.superview];
     }
 
     if (g.state == UIGestureRecognizerStateEnded ||
         g.state == UIGestureRecognizerStateCancelled ||
         g.state == UIGestureRecognizerStateFailed) {
-        _freezePanActive = NO;
-        _prefs[@"FreezeBallX"] = @(v.center.x);
-        _prefs[@"FreezeBallY"] = @(v.center.y);
-        [self savePrefs];
-        [self updatePassThroughRegion];
+        [_freezeLongTimer invalidate];
+        _freezeLongTimer = nil;
+        if (_freezeHoldActive) {
+            [self setFreezeSource:0 on:NO];
+            FBLog(@"NutNoi: FRZ nha -> OFF");
+        }
+        if (_freezeDragMoved) {
+            _prefs[@"FreezeBallX"] = @(v.center.x);
+            _prefs[@"FreezeBallY"] = @(v.center.y);
+            [self savePrefs];
+            [self updatePassThroughRegion];
+            FBLog(@"NutNoi: FRZ doi cho -> (%.0f, %.0f)", v.center.x, v.center.y);
+        }
         _freezeDragMoved = NO;
     }
 }
