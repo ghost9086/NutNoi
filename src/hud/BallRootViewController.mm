@@ -700,14 +700,10 @@ static void FBChownSettingsToMobile(void);
     _prefs = onDisk ? [onDisk mutableCopy] : [NSMutableDictionary dictionary];
     _nutOn = [_prefs[@"NutNoiOn"] boolValue];
     _nutLinkOK = YES; // NutNoi: chưa gửi lần nào thì đừng báo lỗi vội
-    // NutNoi 0.2.12: kiểu nút FREEZE chọn trong app: giữ tay (HOLD) hay khóa (LOCK).
-    BOOL latchNow = [_prefs[@"FreezeLatchMode"] boolValue];
-    if (latchNow != _freezeLatch) {
-        _freezeLatch = latchNow;
-        // Đổi kiểu = xóa sạch trạng thái cũ, tránh "thả ra không tắt" do khóa cũ còn dính.
-        _freezeHoldActive = NO;
-        _freezeLatchOn = NO;
-    }
+    // NutNoi 0.2.19: bỏ "FREEZE kiểu" (người dùng yêu cầu) — luôn GIỮ TAY:
+    //   giữ = lag, thả = hết. Xóa sạch trạng thái khóa cũ còn dính trong file.
+    _freezeLatch = NO;
+    _freezeLatchOn = NO;
     if (!_prefs[@"BallSize"])  _prefs[@"BallSize"]  = @(kDefaultBallSize);
 
     // 0.1.15：「关于」页的盲喂开关（验证用，默认关）
@@ -1243,14 +1239,10 @@ static void FBChownSettingsToMobile(void)
     BOOL on = [self isFreezeReallyOn];
     if (_freezeBall) {
         _freezeBall.backgroundColor = on ? onColor : offColor;
-        if (_freezeLocked) {
-            _freezeBallLabel.text = @"FREEZE\nPIN";
-        } else if (_freezeLatch) {
-            _freezeBallLabel.text = _freezeLatchOn ? @"FREEZE\nLOCK" : @"FREEZE\nTAP";
-        } else {
-            _freezeBallLabel.text = on ? @"FREEZE\nON" : @"FREEZE\nHOLD";
-        }
+        _freezeBallLabel.text = on ? @"FREEZE\nON" : @"FREEZE\nHOLD";
         _freezeBallLabel.font = [UIFont boldSystemFontOfSize:10.0];
+        _freezeBall.layer.borderColor = (_freezeLocked ? [UIColor yellowColor]
+                                                      : [UIColor whiteColor]).CGColor;
     }
     if (_freezePopupBtn) {
         _freezePopupBtn.backgroundColor = _freezePopupOn ? onColor : offColor;
@@ -1438,25 +1430,13 @@ forControlEvents:UIControlEventTouchUpInside];
     if (_freezeLocked) return;   // 0.2.16: đang khóa đứng yên
     [self noteUserActivity];
     if (g.state == UIGestureRecognizerStateBegan) {
-        if (!_freezeLatch) {
-            // Kiểu GIỮ TAY: giữ = bật, nhả = tắt.
-            [self setFreezeSource:0 on:YES];
-            FBLog(@"NutNoi: FRZ giu -> ON");
-        }
-        // Kiểu KHÓA: chưa làm gì ở đây — đợi xem có kéo đi không (xem Ended).
+        // 0.2.19: luôn kiểu GIỮ TAY: giữ = bật, nhả = tắt.
+        [self setFreezeSource:0 on:YES];
+        FBLog(@"NutNoi: FRZ giu -> ON");
     } else if (g.state == UIGestureRecognizerStateEnded ||
                g.state == UIGestureRecognizerStateCancelled ||
                g.state == UIGestureRecognizerStateFailed) {
-        if (_freezeLatch) {
-            // ⚠️ 0.2.13: chỉ CHẠM (không kéo) mới bật/tắt khóa.
-            //   Trước đây bật/tắt ngay lúc chạm xuống, nên vừa chạm vào nút để
-            //   KÉO đi chỗ khác là khóa tự đổi trạng thái (người dùng hỏi:
-            //   "sao khóa rồi vẫn di chuyển được").
-            if (!_freezeDragMoved) {
-                [self setFreezeSource:1 on:!_freezeLatchOn];
-                FBLog(@"NutNoi: FRZ khoa -> %@", _freezeLatchOn ? @"ON" : @"OFF");
-            }
-        } else if (_freezeHoldActive) {
+        if (_freezeHoldActive) {
             [self setFreezeSource:0 on:NO];
             FBLog(@"NutNoi: FRZ nha -> OFF");
         }
@@ -1579,12 +1559,14 @@ forControlEvents:UIControlEventTouchUpInside];
     _ghostBall.backgroundColor = _ghostOn
         ? [UIColor colorWithRed:0.60 green:0.25 blue:0.85 alpha:0.97]
         : [UIColor colorWithRed:0.30 green:0.38 blue:0.50 alpha:0.97];
-    _ghostBallLabel.text = _ghostLocked ? @"GHOST\nLOCK" : (_ghostOn ? @"GHOST\nON" : @"GHOST\nOFF");
+    _ghostBallLabel.text = _ghostOn ? @"GHOST\nON" : @"GHOST\nOFF";
+    _ghostBall.layer.borderColor = (_ghostLocked ? [UIColor yellowColor]
+                                                 : [UIColor whiteColor]).CGColor;
 }
 
 - (void)nnGhostTapped:(UITapGestureRecognizer *)g
 {
-    if (_ghostLocked) { FBLog(@"NutNoi: GHOST dang KHOA, bo qua cham"); return; }  // 0.2.15
+    // NutNoi 0.2.19: khóa vị trí KHÔNG chặn bấm.
     [self noteUserActivity];
     _ghostOn = !_ghostOn;
     [self sendCommandToPC:_ghostOn ? @"GHOST_ON\n" : @"GHOST_OFF\n"];
@@ -2287,10 +2269,14 @@ forControlEvents:UIControlEventTouchUpInside];
         : [UIColor colorWithRed:0.30 green:0.38 blue:0.50 alpha:0.97];
     _ball.layer.borderColor = [UIColor whiteColor].CGColor;
     if (_stateLabel) {
-        _stateLabel.text = _teleLocked ? @"TELE\nLOCK" : (_teleOn ? @"TELE\nON" : @"TELE\nOFF");
+        // 0.2.19: khóa vị trí chỉ hiện bằng viền vàng, chữ vẫn là trạng thái thật.
+        _stateLabel.text = _teleOn ? @"TELE\nON" : @"TELE\nOFF";
         _stateLabel.textColor = [UIColor whiteColor];
         _stateLabel.font = [UIFont boldSystemFontOfSize:12.0];
         _stateLabel.numberOfLines = 2;
+    }
+    if (_teleLocked) {
+        _ball.layer.borderColor = [UIColor yellowColor].CGColor;
     }
     if (!_nutLinkOK) {
         _ball.layer.borderColor = [UIColor orangeColor].CGColor;
@@ -2343,14 +2329,15 @@ forControlEvents:UIControlEventTouchUpInside];
     if (_freezeBall) _freezeBall.hidden = !showF;
     if (_ghostBall) _ghostBall.hidden = !showG;
 
-    // NutNoi 0.2.14: KHÓA ĐỨNG YÊN cho TELE / GHOST (người dùng chọn kiểu khóa này).
-    //   userInteractionEnabled=NO -> cử chỉ không chạy, chạm/kéo đều không ăn.
+    // NutNoi 0.2.19: KHÓA VỊ TRÍ cho TELE / GHOST / FREEZE.
+    //   ⚠️ Chỉ cấm KÉO ĐI (xem các hàm pan), nút vẫn BẤM ĐƯỢC bình thường.
+    //   (0.2.14~0.2.18 khóa luôn cả chạm -> người dùng báo "khóa vị trí không bấm được".)
     _teleLocked = _prefs[@"LockTeleBall"] ? [_prefs[@"LockTeleBall"] boolValue] : NO;
     _ghostLocked = _prefs[@"LockGhostBall"] ? [_prefs[@"LockGhostBall"] boolValue] : NO;
     _freezeLocked = _prefs[@"LockFreezeBall"] ? [_prefs[@"LockFreezeBall"] boolValue] : NO;
-    if (_ball) _ball.userInteractionEnabled = !_teleLocked;
-    if (_ghostBall) _ghostBall.userInteractionEnabled = !_ghostLocked;
-    if (_freezeBall) _freezeBall.userInteractionEnabled = !_freezeLocked;
+    if (_ball) _ball.userInteractionEnabled = YES;
+    if (_ghostBall) _ghostBall.userInteractionEnabled = YES;
+    if (_freezeBall) _freezeBall.userInteractionEnabled = YES;
 
     [self updatePassThroughRegion];
     [self applyBallStyle];

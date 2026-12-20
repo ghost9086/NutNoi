@@ -18,9 +18,8 @@ struct RootView: View {
     @State private var showTele = BallSettings.bool("ShowTeleBall", default: true)
     @State private var showFreeze = BallSettings.bool("ShowFreezeBall", default: true)
     @State private var showGhost = BallSettings.bool("ShowGhostBall", default: true)
-    // NutNoi 0.2.12: kiểu nút FREEZE — giữ tay hay khóa.
-    @State private var freezeLatch = BallSettings.bool("FreezeLatchMode", default: false)
-    // NutNoi 0.2.14: khóa đứng yên cho TELE / GHOST.
+    // NutNoi 0.2.19: bỏ "FREEZE kiểu" (người dùng yêu cầu) — FREEZE luôn kiểu giữ tay.
+    // NutNoi 0.2.14: khóa vị trí cho TELE / GHOST.
     @State private var lockTele = BallSettings.bool("LockTeleBall", default: false)
     @State private var lockGhost = BallSettings.bool("LockGhostBall", default: false)
     @State private var lockFreeze = BallSettings.bool("LockFreezeBall", default: false)
@@ -65,10 +64,7 @@ struct RootView: View {
                     showRow("TELE", isOn: $showTele, key: "ShowTeleBall")
                     showRow("FREEZE", isOn: $showFreeze, key: "ShowFreezeBall")
                     showRow("GHOST", isOn: $showGhost, key: "ShowGhostBall")
-                    // 0.2.12: chọn kiểu FREEZE: KHÓA (chạm bật/tắt) hay GIỮ (giữ mới lag).
-                    prefRow("FREEZE kiểu", isOn: $freezeLatch,
-                            onText: "KHÓA", offText: "GIỮ", key: "FreezeLatchMode")
-                    // 0.2.14: khóa đứng yên — nút không nhận chạm/kéo nữa.
+                    // 0.2.19: khóa VỊ TRÍ — nút vẫn bấm được, chỉ không kéo đi được.
                     prefRow("Khóa TELE", isOn: $lockTele,
                             onText: "KHÓA", offText: "MỞ", key: "LockTeleBall")
                     prefRow("Khóa GHOST", isOn: $lockGhost,
