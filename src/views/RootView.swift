@@ -72,21 +72,6 @@ struct RootView: View {
                             onText: "KHÓA", offText: "MỞ", key: "LockGhostBall")
                     prefRow("Khóa FREEZE", isOn: $lockFreeze,
                             onText: "KHÓA", offText: "MỞ", key: "LockFreezeBall")
-                    // 0.2.34: nút lệch vị trí thì bấm đây để đưa 3 nút về chỗ mặc định.
-                    HStack {
-                        Text("Đặt lại vị trí nút")
-                        Spacer()
-                        Text("CHẠY").bold()
-                    }
-                    .padding(.vertical, 10)
-                    .padding(.horizontal, 12)
-                    .background(Color(UIColor.tertiarySystemBackground))
-                    .cornerRadius(10)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        BallSettings.set(true, "ResetPositions")
-                        BallSettings.notifyReload()
-                    }
                     // NutNoi 0.2.5: chỉnh to/nhỏ nút FREEZE nổi (lưu lại, áp dụng ngay).
                     HStack {
                         Text("Cỡ nút FREEZE")
