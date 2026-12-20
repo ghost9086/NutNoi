@@ -757,8 +757,7 @@ static void FBChownSettingsToMobile(void)
         // NutNoi 0.2.11: phải có vị trí FREEZE / GHOST, không thì kéo xong
         // khởi động lại là mất chỗ (chúng không bao giờ được ghi xuống đĩa).
         ownedKeys = @[@"BallX", @"BallY", @"PendingTab", @"NutNoiOn",
-                      @"FreezeBallX", @"FreezeBallY", @"GhostBallX", @"GhostBallY",
-                      @"ResetPositions"];
+                      @"FreezeBallX", @"FreezeBallY", @"GhostBallX", @"GhostBallY"];
     }
     for (NSString *k in ownedKeys) {
         id v = _prefs[k];
@@ -2432,31 +2431,8 @@ forControlEvents:UIControlEventTouchUpInside];
 {
     [self loadPrefs];
 
-    // NutNoi 0.2.34: app yêu cầu đặt lại vị trí 3 nút (khi bị lệch do xoay màn hình).
-    if ([_prefs[@"ResetPositions"] boolValue]) {
-        _prefs[@"ResetPositions"] = @NO;
-        if (_ball) _ball.center = [self initialCenter];
-        CGPoint bc = _ball ? _ball.center
-                           : CGPointMake(CGRectGetMidX([self screenBounds]),
-                                         CGRectGetMidY([self screenBounds]));
-        if (_freezeBall) _freezeBall.center = [self clampedCenter:CGPointMake(bc.x, bc.y + 84.0)];
-        if (_ghostBall) _ghostBall.center = [self clampedCenter:CGPointMake(bc.x - 84.0, bc.y)];
-        if (_ball) {
-            _prefs[@"BallX"] = @(_ball.center.x);
-            _prefs[@"BallY"] = @(_ball.center.y);
-        }
-        if (_freezeBall) {
-            _prefs[@"FreezeBallX"] = @(_freezeBall.center.x);
-            _prefs[@"FreezeBallY"] = @(_freezeBall.center.y);
-        }
-        if (_ghostBall) {
-            _prefs[@"GhostBallX"] = @(_ghostBall.center.x);
-            _prefs[@"GhostBallY"] = @(_ghostBall.center.y);
-        }
-        [self savePrefs];
-        [self updatePassThroughRegion];
-        FBLog(@"NutNoi: da dat lai vi tri 3 nut");
-    }
+    // 0.2.41: đã bỏ hàng "Đặt lại vị trí nút" - không xử lý ResetPositions nữa
+    //   (giá trị cũ còn trong file cài đặt từng làm nút nhảy chỗ khi bấm hàng khác).
 
     [self applyAuxSizes];    // NutNoi 0.2.5: cỡ nút FREEZE chỉnh từ app
     [self applyVisibilityPrefs]; // NutNoi 0.2.7: ẩn/hiện nút
