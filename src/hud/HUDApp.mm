@@ -562,15 +562,7 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
     }
     pointerId = MIN(MAX(pointerId, 1), 98);   // TSEventFetcher 一共 100 个槽位
 
-    // NutNoi 0.2.4: 2 ngón cùng lúc.
-    //   Đang giữ nút nổi bằng ngón A thì sự kiện của ngón B bị bỏ qua ở đây.
-    //   Không nuốt (hệ thống vẫn giao ngón B cho game), không làm rớt ngón A.
-    //   Vẫn cập nhật sLastEventAt để chuỗi sự kiện không bị coi là "đứt quãng".
-    if (gFBActivePointer != 0 && pointerId != sFedPointerId) {
-        sProbeOtherFinger++;
-        sLastEventAt = [NSDate timeIntervalSinceReferenceDate];
-        return;
-    }
+
 
     // 两条路可能都活着 —— 同一根手指绝不能被喂两遍（那样手势会错乱）。
     // 规则：第一条「触摸」事件来自哪条路，哪条就是活跃路；另一条之后只计数。
@@ -624,6 +616,8 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
     sLastEventAt = now;
     BOOL firstInBurst = (sinceLast > 0.15);
 
+
+
     // ---- 0.1.19：进主队列**之前**就节流（关键：进了队列再丢就晚了）----
     //
     // 自检里「回调=30225」不是小数目：手指一移动就是每秒上百条 HID 事件。
@@ -658,6 +652,21 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
         if (!ball || !window) {
             FBProbeNote(@"⑤ 球视图还没就绪（ball / window 是空的）");
             return;
+        }
+
+        // NutNoi 0.2.34: 2 ngón cùng lúc.
+        //   Đang giữ 1 nút bằng ngón A thì sự kiện của ngón B bị bỏ qua.
+        //   Hệ thống vẫn giao ngón B cho game; ngón A không bị rớt.
+        //   Nhận diện ngón B bằng HAI dấu hiệu: khác mã ngón, hoặc ở quá xa
+        //   điểm đang giữ (>80 điểm) — vì máy này mã ngón đôi khi giống nhau.
+        if (gFBActivePointer != 0) {
+            BOOL otherId = (pointerId != sFedPointerId);
+            BOOL farAway = (sLastFedPoint.x != 0.0 || sLastFedPoint.y != 0.0) &&
+                           (fabs(winPt.x - sLastFedPoint.x) + fabs(winPt.y - sLastFedPoint.y) > 80.0);
+            if (otherId || farAway) {
+                sProbeOtherFinger++;
+                return;
+            }
         }
 
         // ---- 坐标：把所有能拿到的来源都试一遍（0.1.15）----
