@@ -1094,7 +1094,10 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
         //   watchdog 0.18s sẽ cắt ngang cú giữ. Riêng các nút đó cho hẳn 30 giây,
         //   và "kết thúc" phải trả về đúng view đang giữ (trước đây luôn trả về ball chính).
         BOOL fedExtraView = (feedView != ball);
-        NSTimeInterval watchdogDelay = fedExtraView ? 30.0
+        // NutNoi 0.2.28: nút phụ không còn thao tác giữ lâu (LAG chỉ chạm), nên nếu
+        // tín hiệu "nhả tay" bị mất thì thu hồi sớm 1,5s. Trước để 30s → sau lần chạm
+        // đầu, mọi lần chạm sau bị kẹt (nút như chết) tới nửa phút.
+        NSTimeInterval watchdogDelay = fedExtraView ? 1.5
             : ((onBall && !sSawMoveSinceBegin) ? 0.6 : 0.18);
         NSUInteger gen = ++sFeedGeneration;
         UIView *fedViewForWatchdog = feedView;
