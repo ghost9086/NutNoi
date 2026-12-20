@@ -1232,12 +1232,15 @@ static void FBChownSettingsToMobile(void)
     [self syncFreezeToPC];
 }
 
-// NutNoi 0.2.21: nút thứ 3 giờ là ÂM LƯỢNG (nửa trên tăng, nửa dưới giảm).
+// NutNoi 0.2.23: nút thứ 3 = LAG (nửa trên bật, nửa dưới tắt).
 - (void)updateFreezeLooks
 {
     if (!_freezeBall) return;
-    _freezeBall.backgroundColor = [UIColor colorWithRed:0.20 green:0.50 blue:0.90 alpha:0.97];
-    _freezeBallLabel.text = @"VOL\n+ / −";
+    BOOL on = [self isFreezeReallyOn];
+    _freezeBall.backgroundColor = on
+        ? [UIColor colorWithRed:0.95 green:0.55 blue:0.10 alpha:0.97]
+        : [UIColor colorWithRed:0.30 green:0.38 blue:0.50 alpha:0.97];
+    _freezeBallLabel.text = on ? @"LAG\nON" : @"LAG\n+/−";
     _freezeBallLabel.font = [UIFont boldSystemFontOfSize:10.0];
     _freezeBall.layer.borderColor = (_freezeLocked ? [UIColor yellowColor]
                                                   : [UIColor whiteColor]).CGColor;
@@ -1412,15 +1415,15 @@ forControlEvents:UIControlEventTouchUpInside];
     return (a.view == _freezeBall && b.view == _freezeBall);
 }
 
-// NutNoi 0.2.21 (người dùng yêu cầu): nút FREEZE -> nút ÂM LƯỢNG.
-//   Chạm nửa TRÊN = tăng, nửa DƯỚI = giảm.
+// NutNoi 0.2.23 (người dùng chốt): nút thứ 3 = LAG.
+//   Chạm nửa TRÊN (+) = bật freezze/lag, nửa DƯỚI (−) = tắt. Không đổi âm lượng thật.
 - (void)nnVolumeTapped:(UITapGestureRecognizer *)g
 {
     [self noteUserActivity];
     CGPoint p = [g locationInView:_freezeBall];
     BOOL up = p.y < _freezeBall.bounds.size.height / 2.0;
-    BOOL ok = FBSetVolume(up);
-    FBLog(@"NutNoi: AM LUONG %@ -> %@", up ? @"tang" : @"giam", ok ? @"OK" : @"LOI");
+    [self setFreezeSource:0 on:up];
+    FBLog(@"NutNoi: nut LAG %@ -> %@", up ? @"+" : @"-", up ? @"ON" : @"OFF");
 }
 
 - (void)nnFreezePan:(UIPanGestureRecognizer *)g
