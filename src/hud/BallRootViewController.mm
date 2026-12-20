@@ -821,10 +821,14 @@ static void FBChownSettingsToMobile(void)
     // ⚠️ 0.2.37: bỏ qua các báo "đổi hướng" không phải xoay thật
     //   (úp mặt, ngửa mặt, không xác định) — trước đây mỗi lần như vậy
     //   là nhân tỉ lệ vị trí 3 nút rồi lưu, nút "giật đi đâu".
+    // ⚠️ 0.2.46: nhưng nếu người dùng đã CHỌN TAY hướng trong app thì không được
+    //   thoát ở đây nữa (HUD nền thường báo "không xác định" -> lựa chọn tay bị bỏ qua).
+    NSString *modeNow = _prefs[@"HudOrientationMode"];
+    BOOL forcedNow = [modeNow isEqualToString:@"landscape"] || [modeNow isEqualToString:@"portrait"];
     UIDeviceOrientation o = [UIDevice currentDevice].orientation;
-    if (o == UIDeviceOrientationUnknown ||
-        o == UIDeviceOrientationFaceUp ||
-        o == UIDeviceOrientationFaceDown) {
+    if (!forcedNow && (o == UIDeviceOrientationUnknown ||
+                       o == UIDeviceOrientationFaceUp ||
+                       o == UIDeviceOrientationFaceDown)) {
         return;
     }
 
