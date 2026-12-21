@@ -664,15 +664,17 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
         CGRect screenRect = [UIScreen mainScreen].bounds;
 
         CGPoint cands[8];
+        int candPath[8];   // 0.2.48: ứng viên này thuộc ngón (path) số mấy, -1 = không rõ
+        for (int ci = 0; ci < 8; ci++) candPath[ci] = -1;
         int candCount = 0;
-        cands[candCount++] = location;                           // ①
+        cands[candCount] = location; candPath[candCount] = -1; candCount++;   // ①
 
         SEL pathLocSel = NSSelectorFromString(@"pathLocation");  // ②
         for (NSUInteger i = 0; i < paths.count && candCount < 6; i++) {
             id p = paths[i];
             if (![p respondsToSelector:pathLocSel]) break;
             CGPoint pt = ((CGPoint (*)(id, SEL))[p methodForSelector:pathLocSel])(p, pathLocSel);
-            if (pt.x != 0.0 || pt.y != 0.0) cands[candCount++] = pt;
+            if (pt.x != 0.0 || pt.y != 0.0) { cands[candCount] = pt; candPath[candCount] = (int)i; candCount++; }
         }
 
         if (hidOK && (hidNX != 0.0 || hidNY != 0.0)) {           // ③
@@ -708,6 +710,11 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
             CGPoint asScreen = [window convertPoint:cands[i] fromWindow:nil];
             if (CGRectContainsPoint(touchWin, asScreen)) { winPt = asScreen; onBall = YES; matched = i; break; }
             if (CGRectContainsPoint(touchWin, cands[i])) { winPt = cands[i]; onBall = YES; matched = i; break; }
+            // NutNoi 0.2.48: nút phụ (TELE/FREEZE/GHOST) cũng tính là "trúng".
+            //   Trước đây vòng đầu chỉ nhìn cầu chính + menu, nên khi 1 ngón đang
+            //   vuốt trong game, ngón 2 bấm nút phụ bị bỏ qua (người dùng báo không bấm được).
+            if (NNHitTestButtons(asScreen) != nil) { winPt = asScreen; onBall = YES; matched = i; break; }
+            if (NNHitTestButtons(cands[i]) != nil) { winPt = cands[i]; onBall = YES; matched = i; break; }
             // 候选点虽然不在球上，但可能落在菜单上 —— 那也要认（菜单点不动等于没做）
             if (hasMenu) {
                 if (CGRectContainsPoint(menuTouch, asScreen)) { winPt = asScreen; matched = i; break; }
@@ -762,6 +769,19 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
             winPt.x >= 0.0 && winPt.x <= 1.0 && winPt.y >= 0.0 && winPt.y <= 1.0) {
             winPt = CGPointMake(winPt.x * screenRect.size.width,
                                 winPt.y * screenRect.size.height);
+        }
+
+        // 0.2.48: pointerId phải là của ngón VỪA TRÚNG (matched), không phải paths[0].
+        //   Paths[0] luôn là ngón đầu tiên đang chạm (ví dụ ngón đang vuốt trong game),
+        //   nên trước đây ngón 2 bấm nút bị tính nhầm là ngón 1 và bị bỏ qua.
+        if (matched >= 0 && matched < candCount && candPath[matched] >= 0 &&
+            candPath[matched] < (int)paths.count) {
+            id mp = paths[candPath[matched]];
+            SEL idSel = NSSelectorFromString(@"pathIdentity");
+            if ([mp respondsToSelector:idSel]) {
+                NSInteger mid = ((NSInteger (*)(id, SEL))[mp methodForSelector:idSel])(mp, idSel);
+                if (mid > 0) pointerId = MIN(MAX(mid, 1), 98);
+            }
         }
 
         // NutNoi 0.2.34: 2 ngón cùng lúc.
