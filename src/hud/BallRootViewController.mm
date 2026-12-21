@@ -845,6 +845,14 @@ static void FBChownSettingsToMobile(void)
 
     if (w) w.frame = sb;
     self.view.frame = sb;
+    // Dọn mọi phép biến đổi xoay còn sót từ hệ thống để chữ trên nút luôn thẳng.
+    self.view.transform = CGAffineTransformIdentity;
+    if (_ball) _ball.transform = CGAffineTransformIdentity;
+    if (_freezeBall) _freezeBall.transform = CGAffineTransformIdentity;
+    if (_ghostBall) _ghostBall.transform = CGAffineTransformIdentity;
+    if (_stateLabel) _stateLabel.transform = CGAffineTransformIdentity;
+    if (_freezeBallLabel) _freezeBallLabel.transform = CGAffineTransformIdentity;
+    if (_ghostBallLabel) _ghostBallLabel.transform = CGAffineTransformIdentity;
 
     CGFloat sx = sb.size.width / oldSize.width;
     CGFloat sy = sb.size.height / oldSize.height;
@@ -1026,6 +1034,21 @@ static void FBChownSettingsToMobile(void)
     FBLog(@"球建好了：直径=%.0f 窗口边长=%.0f view=%@ 自带手势=%lu 个",
           ball, [self windowSide], NSStringFromCGRect(self.view.bounds),
           (unsigned long)[_ball.gestureRecognizers count]);
+}
+
+// NutNoi 0.2.47: HUD không tự xoay theo máy.
+//   Vì sao: khi vào game ngang, hệ thống xoay luôn cửa sổ HUD -> chữ trên nút bị
+//   xoay dọc (thấy trong ảnh người dùng gửi), vị trí toạ độ lệch khỏi khung đã tính.
+//   Việc xoay ngang/dọc do nnOrientationChanged tự đổi khung + tỉ lệ vị trí, không
+//   cần hệ thống xoay view.
+- (BOOL)shouldAutorotate { return NO; }
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations
+{
+    return UIInterfaceOrientationMaskPortrait;
+}
+- (UIInterfaceOrientation)preferredInterfaceOrientationForPresentation
+{
+    return UIInterfaceOrientationPortrait;
 }
 
 - (void)viewDidAppear:(BOOL)animated
