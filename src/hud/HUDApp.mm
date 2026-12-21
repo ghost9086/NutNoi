@@ -552,7 +552,7 @@ static void FBHandleHIDEvent(int route, void *target, void *refcon, IOHIDService
         return;
     }
 
-    NSInteger pointerId = [[paths firstObject] pathIdentity];
+    __block NSInteger pointerId = [[paths firstObject] pathIdentity];   // 0.2.49: gán lại trong khối main
     if (pointerId <= 0) {
         // ⚠️ 以前这里直接 return：万一这台机器上真手指的 pathIdentity 就是 0，
         //    所有触摸都会被丢掉 —— 表现正好是「点球直接穿透、球没反应」。
