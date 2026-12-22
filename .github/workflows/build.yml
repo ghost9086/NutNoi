@@ -24,7 +24,7 @@ jobs:
     # 2026-10-17：macos-13 排队 10 分钟起不来（Helium 10-15 还是秒开，镜像已经快退役）。
     # macos-14 镜像里装着 Xcode 15.1（15.0.1/15.1/15.2/15.3/15.4 都有），
     # 所以工具链一个字都不用改，只换 runner。
-    runs-on: macos-15
+    runs-on: macos-26
 
     steps:
       - name: Setup Xcode version
