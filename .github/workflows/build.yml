@@ -16,7 +16,7 @@ permissions:
 
 env:
   THEOS: ''
-  XCODE_VERSION: '16.4'
+  XCODE_VERSION: '26'
   logT: ''
 
 jobs:
